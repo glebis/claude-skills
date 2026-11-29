@@ -166,23 +166,33 @@ def cmd_build(a):
         for i, (s, r) in enumerate(zip(segs, rendered), 1):
             print(f"\n[{i:02d} {s['speaker']} → {pcfg['voices'][s['speaker']]}]\n{r}")
         return
-    if cfg["provider"] == "elevenlabs":
-        left = prov.credits()
-        if chars > left:
-            sys.exit(f"needs ~{chars} credits, {left} left")
-
-    files, seg_meta = [], []
+    # cache key: provider settings minus the voice map (each segment's own voice is keyed separately,
+    # so changing voice B never regenerates voice A's segments)
+    settings = json.dumps({k: v for k, v in pcfg.items() if k != "voices"}, sort_keys=True)
+    plan = []
     for i, (s, r) in enumerate(zip(segs, rendered), 1):
         voice = pcfg["voices"][s["speaker"]]
-        h = _hash(cfg["provider"], json.dumps(pcfg, sort_keys=True), voice, lang, r, cfg["emotion"])
+        h = _hash(cfg["provider"], settings, voice, lang, r, cfg["emotion"])
         stem = out / "voice" / f"{i:02d}_{s['speaker']}"
         existing = next((p for p in (stem.with_suffix(".mp3"), stem.with_suffix(".wav")) if p.exists()), None)
-        if existing and old_hash.get(existing.name) == h:
-            f = existing; print(f"  {f.name}: cached")
+        plan.append((s, r, voice, h, stem, existing if existing and old_hash.get(existing.name) == h else None))
+    todo = sum(len(r) for _, r, _, _, _, cached in plan if not cached)
+    if cfg["provider"] == "elevenlabs" and todo:
+        left = prov.credits()
+        if todo > left:
+            sys.exit(f"needs ~{todo} credits for uncached segments, {left} left")
+
+    files, seg_meta = [], []
+    for s, r, voice, h, stem, cached in plan:
+        if cached:
+            f = cached; print(f"  {f.name}: cached")
         else:
             f = prov.synth(r, voice, stem, lang, cfg["emotion"]); print(f"  {f.name}: generated")
         (out / "voice" / f"{stem.name}.txt").write_text(r + "\n")
         files.append(f); seg_meta.append({"file": f.name, "speaker": s["speaker"], "voice": voice, "hash": h})
+        # write the manifest after every segment: a failure later keeps what was already paid for
+        keep = [m for m in old.get("segments", []) if m["file"] not in {x["file"] for x in seg_meta}]
+        manifest_p.write_text(json.dumps({**old, "segments": seg_meta + keep}, indent=2, ensure_ascii=False))
 
     shutil.copy(src, out / "script.md")
     _finish(out, files, cfg, seg_meta, lang)

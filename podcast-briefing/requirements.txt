@@ -1,0 +1,3 @@
+requests>=2.32.4,<3  # 2.32.4 fixes the .netrc leak (CVE-2024-47081)
+# system tools: ffmpeg + ffprobe on PATH; sops (optional, for keys from secrets.enc.yaml)
+# tests: pytest

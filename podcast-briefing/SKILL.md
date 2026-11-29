@@ -1,6 +1,7 @@
 ---
 name: podcast-briefing
-description: Turn any text (news digest, notes, article, brief) into a short multi-voice podcast MP3 with intro, stings and outro. Cleans the text for reading aloud (flags URLs, long numbers, tables, code, IDs, emoji), alternates two voices, optionally writes emotion markup tuned to the chosen TTS model, then generates speech (ElevenLabs or Canopy Labs Orpheus via Groq / a local server), mixes with one of three sound packs and masters to −16 LUFS. Use when the user asks to "make a podcast from this", "turn this into an audio briefing", "read this as a news bulletin", wants a NotebookLM-style audio overview, or wants to set up podcast voices/providers.
+description: This skill should be used to turn any text (news digest, notes, article, brief) into a short multi-voice podcast MP3 with intro, stings and outro. Cleans the text for reading aloud (flags URLs, long numbers, tables, code, IDs, emoji), alternates two voices, optionally writes emotion markup tuned to the chosen TTS model, then generates speech (ElevenLabs or Canopy Labs Orpheus via Groq / a local server), mixes with one of three sound packs and masters to −16 LUFS. Triggers when the user asks to "make a podcast from this", "turn this into an audio briefing", "read this as a news bulletin", wants a NotebookLM-style audio overview, or wants to set up podcast voices/providers.
+allowed-tools: Bash, Read, Write, Edit
 ---
 
 # podcast-briefing
@@ -9,7 +10,7 @@ Text → read-aloud-safe script → per-segment voice tracks → mixed, mastered
 
 CLI: `python3 ~/.claude/skills/podcast-briefing/scripts/podcast.py <command>` (below: `pb`).
 Needs `ffmpeg`/`ffprobe`, Python `requests`. Keys: `ELEVENLABS_API_KEY`, `GROQ_API_KEY` — read from env,
-then SOPS `~/.claude/skills/secrets.enc.yaml`, then `elevenlabs-tts/.env`. Never print them.
+then SOPS `~/.claude/skills/secrets.enc.yaml` (override: `PODCAST_SOPS_FILE`). Never print them.
 User config: `~/.config/podcast-briefing/config.json` (`pb setup --show`).
 
 ## 0. Setup (first run, or "configure voices / provider / emotions")
@@ -18,23 +19,24 @@ Ask through **cenno** (fallback AskUserQuestion) — one question per decision:
 1. Provider: `elevenlabs` (any language, best quality) or `orpheus` (English only; backend `groq` hosted, or `local` OpenAI-compatible server).
 2. Voices A and B — offer `pb voices --provider X`; ElevenLabs accepts any voice ID.
 3. Language (`en`, `ru`, …), target length (default 60–90 s), sound pack (`pb packs`: warm / glassy / cinematic — play `assets/packs/<p>/ident.mp3` if they want to hear them).
-4. **Emotion support on/off.** On = every script you write gets emotion markup tuned to the chosen model (see §3).
+4. **Emotion support on/off.** On = every script written for the user gets emotion markup tuned to the chosen model (see §3).
 
 Then: `pb setup --provider P --voice-a A --voice-b B --language xx --pack NAME --emotion on|off [--orpheus-backend groq|local] [--target 60-90]`
 and verify with `pb setup --check`. If a voice is "in the public library", ask before
 `pb setup --add-library-voice ID` (uses an account voice slot). Any other knob: `pb setup --set providers.elevenlabs.speed=1.12`.
-Don't change voices the user chose without asking. Warn if a voice isn't verified for the script language (accent).
+Ask before changing voices the user chose. Warn if a voice isn't verified for the script language (accent).
 
 ## 1. Prep
 
 Save the user's text to a file, then `pb prep input.md -o script.md` — strips markdown/links, splits on blank lines and
 headings, alternates `## A` / `## B`, and prints a lint report.
 
-## 2. Rewrite for the ear (your job — lint only finds problems)
+## 2. Rewrite for the ear (lint only finds problems; the rewrite is Claude's)
 
 Edit `script.md` until `pb lint script.md` has **0 errors**; fix warnings unless there's a reason not to.
 - URL / e-mail → name the source in words ("on OpenAI's blog") or drop it. Never spell out links.
-- Long or grouped numbers → round and say naturally ("about 1.2 million", "52 percent"). IDs, hashes, versions, phone numbers → drop.
+- Long or grouped numbers → round and say naturally ("about 1.2 million", "52 percent"). IDs, hashes, phone numbers → drop.
+  Model names → write them as spoken ("Llama 3.1, 405 billion"); lint warns on dotted/hyphenated names.
 - Tables / lists / code → one or two spoken sentences carrying the point.
 - Citations [3], footnotes, emoji, arrows → drop. Split sentences over ~30 words. Expand symbols ("and", "percent").
 - Structure: first segment opens with a one-line hook/greeting; one story or idea per segment (40–60 words);
@@ -67,3 +69,10 @@ auto-cut into ident / 3 stings / outro, saved to `~/.config/podcast-briefing/pac
 
 Ident 3.6 s (voice enters over its last 0.8 s) · stings 0.8 s, rotating 1→2→3 · outro ≤4.5 s · no music under speech ·
 voices level-matched, head/tail silence trimmed · two-pass loudnorm −16 LUFS, true peak ≤ −1.5 dBTP before MP3 encode.
+
+## Network & processes (what the code touches)
+
+- HTTPS only to `api.elevenlabs.io` (TTS, voices, music, credits) and the configured Orpheus `base_url`
+  (`api.groq.com` by default, or a local server). Nothing else is contacted; API responses are written only as audio files in `OUT/`.
+- Subprocesses: `ffmpeg` / `ffprobe` (argument lists, no shell) and `sops -d --extract` for one named key, run with a minimal environment.
+- Files: reads the input text, the bundled packs and `~/.config/podcast-briefing/`; writes `OUT/` and the user config.

@@ -78,14 +78,15 @@ def save_user(updates):
 
 
 def get_secret(name):
-    """env var -> SOPS file -> elevenlabs-tts/.env. Never prints the value."""
+    """env var -> SOPS file. Never prints the value."""
     if not name:
         return None
     if os.environ.get(name):
         return os.environ[name]
     sops_file = pathlib.Path(os.environ.get("PODCAST_SOPS_FILE", pathlib.Path.home() / ".claude/skills/secrets.enc.yaml"))
     if sops_file.exists():
-        env = dict(os.environ)
+        # pass sops only what it needs, not the whole environment
+        env = {k: os.environ[k] for k in ("PATH", "HOME", "SOPS_AGE_KEY_FILE", "GNUPGHOME") if k in os.environ}
         env.setdefault("SOPS_AGE_KEY_FILE", str(pathlib.Path.home() / ".config/sops/age/keys.txt"))
         try:
             val = subprocess.run(["sops", "-d", "--extract", f'["{name}"]', str(sops_file)],
@@ -94,11 +95,6 @@ def get_secret(name):
                 return val
         except (FileNotFoundError, subprocess.TimeoutExpired):
             pass
-    dotenv = pathlib.Path.home() / ".claude/skills/elevenlabs-tts/.env"
-    if dotenv.exists():
-        for line in dotenv.read_text().splitlines():
-            if line.startswith(f"{name}="):
-                return line.split("=", 1)[1].strip().strip('"').strip("'")
     return None
 
 

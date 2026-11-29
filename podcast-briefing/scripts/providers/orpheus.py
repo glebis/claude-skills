@@ -31,7 +31,13 @@ def chunk(text, limit):
             out.append(cur); cur = p
     if cur:
         out.append(cur)
-    return [c for c in out if emotion.strip(c) or c]
+    merged = []
+    for c in out:  # a chunk with only a tag carries no speech: glue it to the next one
+        if merged and not emotion.strip(merged[-1]):
+            merged[-1] = f"{merged[-1]} {c}"
+        else:
+            merged.append(c)
+    return [c for c in merged if emotion.strip(c)]
 
 
 class Provider:

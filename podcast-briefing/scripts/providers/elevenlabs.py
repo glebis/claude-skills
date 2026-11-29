@@ -13,7 +13,7 @@ class Provider:
         self.c = pcfg
         key = config.get_secret("ELEVENLABS_API_KEY")
         if not key:
-            raise SystemExit("ELEVENLABS_API_KEY not found (env, SOPS, or elevenlabs-tts/.env)")
+            raise SystemExit("ELEVENLABS_API_KEY not found (env or SOPS)")
         self.h = {"xi-api-key": key}
         self.tag_style = "elevenlabs" if self.c["model"] in TAG_MODELS else None
 
