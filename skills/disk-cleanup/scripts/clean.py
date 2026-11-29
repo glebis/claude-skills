@@ -91,6 +91,27 @@ def run(args):
                     refused.append({"id": t["id"], "reason": "simctl failed"})
             continue
 
+        if t["method"] == "cargo-clean":
+            eligible, active = lib.rust_target_dirs(t)
+            ok_paths, bad = [], [(p, f"built < {t.get('skip_active_days', 7)}d ago (active)") for p in active]
+            for p in eligible:
+                ok, reason = lib.preflight(p, roots)
+                (ok_paths if ok else bad).append((p, reason))
+            sizes = {p: lib.du_bytes(p) for p in ok_paths}
+            plan.append({"id": t["id"], "action": f"cargo clean in {len(ok_paths)} project(s)",
+                         "bytes": sum(sizes.values()),
+                         "items": [f"{lib.human(s):>7}  {p.parent}" for p, s in sizes.items()],
+                         "rejected": [{"path": str(p), "why": r} for p, r in bad]})
+            if args.go:
+                for p in ok_paths:
+                    try:  # cargo clean frees immediately — no Trash round-trip
+                        subprocess.run(["cargo", "clean"], cwd=p.parent, capture_output=True,
+                                       text=True, timeout=600)
+                        freed += max(0, sizes[p] - lib.du_bytes(p))
+                    except (OSError, subprocess.SubprocessError) as e:
+                        refused.append({"id": t["id"], "reason": f"cargo clean failed in {p.parent}: {e}"})
+            continue
+
         # trash / find-trash / downloads-scan
         ok_paths, bad = [], []
         for p in lib.resolve_target_paths(t):

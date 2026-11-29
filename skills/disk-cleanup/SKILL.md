@@ -75,6 +75,10 @@ Add or correct targets by editing `targets.json` — no code change needed. Each
 - `find-trash` — exact-name dir sweep with a `min_mb` floor (crash dumps, project `node_modules`).
 - `command` — run a CLI (`npm cache clean`…); set `scope_path` so freed bytes can be measured.
 - `simctl` — `xcrun simctl delete unavailable` (removes only sims for uninstalled runtimes; safe).
+- `cargo-clean` — finds cargo `target/` dirs under `find.root` (parent has `Cargo.toml` or dir has
+  `CACHEDIR.TAG`), skips projects built within `skip_active_days`, runs `cargo clean` in each.
+  Frees immediately (no Trash), so in a **disk-full emergency** it pairs with the command-method
+  caches: `clean.py --ids uv-cache,npm-cache,rust-target-projects --allow-medium --go`.
 - `downloads-scan` — config-driven (`config.json` → `downloads_scan`): files older than `age_days`
   whose name doesn't match `exclude_patterns`. The dry-run **lists every file by name** for review.
 - `advisory` — never executes; only prints guidance.

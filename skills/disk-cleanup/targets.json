@@ -11,7 +11,8 @@
     "~/.ollama",
     "~/Downloads",
     "~/.Trash",
-    "/private/var/folders"
+    "/private/var/folders",
+    "/private/tmp"
   ],
   "presets": {
     "safe": [
@@ -49,7 +50,7 @@
         "~/Library/Application Support/Google/Chrome/OptGuideOnDeviceModel"
       ],
       "regenerates": true,
-      "note": "Chrome on-device ML optimization models \u2014 re-fetched on demand"
+      "note": "Chrome on-device ML optimization models — re-fetched on demand"
     },
     {
       "id": "chrome-component-cache",
@@ -72,7 +73,7 @@
         "~/Library/Application Support/Google/GoogleUpdater/crx_cache"
       ],
       "regenerates": true,
-      "note": "GoogleUpdater downloaded-component (CRX) cache \u2014 re-fetched by the updater on demand"
+      "note": "GoogleUpdater downloaded-component (CRX) cache — re-fetched by the updater on demand"
     },
     {
       "id": "browser-caches",
@@ -88,7 +89,7 @@
         "~/Library/Application Support/Google/Chrome Beta/GrShaderCache"
       ],
       "regenerates": true,
-      "note": "browser disk caches (NOT the whole Chrome dir \u2014 history/extensions live there)"
+      "note": "browser disk caches (NOT the whole Chrome dir — history/extensions live there)"
     },
     {
       "id": "electron-app-caches",
@@ -116,7 +117,7 @@
         "Codex",
         "Dropbox"
       ],
-      "note": "Electron/Chromium app disk caches (Service Worker CacheStorage, HTTP Cache, Code Cache) \u2014 regenerable. Apps in quit_apps are auto-quit before clearing (a live app can corrupt these DBs); any that won't quit are skipped. Use --no-quit to opt out."
+      "note": "Electron/Chromium app disk caches (Service Worker CacheStorage, HTTP Cache, Code Cache) — regenerable. Apps in quit_apps are auto-quit before clearing (a live app can corrupt these DBs); any that won't quit are skipped. Use --no-quit to opt out."
     },
     {
       "id": "npx-cache",
@@ -128,7 +129,7 @@
         "~/.npm/_npx"
       ],
       "regenerates": true,
-      "note": "npx tool cache \u2014 rebuilt on next npx"
+      "note": "npx tool cache — rebuilt on next npx"
     },
     {
       "id": "npm-logs",
@@ -154,7 +155,7 @@
         "~/.cargo/advisory-db"
       ],
       "regenerates": true,
-      "note": "Rust crate cache + sources \u2014 re-fetched from crates.io"
+      "note": "Rust crate cache + sources — re-fetched from crates.io"
     },
     {
       "id": "go-mod-cache",
@@ -166,7 +167,7 @@
         "~/go/pkg/mod/cache/download"
       ],
       "regenerates": true,
-      "note": "Go module download cache \u2014 `go mod download` rebuilds it"
+      "note": "Go module download cache — `go mod download` rebuilds it"
     },
     {
       "id": "npm-cache",
@@ -321,7 +322,7 @@
       ],
       "regenerates": true,
       "track_last_used": true,
-      "note": "ML models \u2014 re-download (can be large/slow)"
+      "note": "ML models — re-download (can be large/slow)"
     },
     {
       "id": "ollama-models",
@@ -333,7 +334,7 @@
       ],
       "regenerates": true,
       "track_last_used": true,
-      "note": "local LLM weights \u2014 re-download is large/slow; confirm before clearing"
+      "note": "local LLM weights — re-download is large/slow; confirm before clearing"
     },
     {
       "id": "xcode-device-support",
@@ -360,7 +361,22 @@
         "min_mb": 50
       },
       "regenerates": true,
-      "note": "regenerable via npm/pnpm install \u2014 but only in projects you've finished with"
+      "note": "regenerable via npm/pnpm install — but only in projects you've finished with"
+    },
+    {
+      "id": "rust-target-projects",
+      "category": "project-build",
+      "risk": "medium",
+      "method": "cargo-clean",
+      "find": {
+        "root": "@projects",
+        "maxdepth": 6,
+        "min_mb": 200
+      },
+      "skip_active_days": 7,
+      "regenerates": true,
+      "priority": 60,
+      "note": "Rust/Tauri target/ build dirs — `cargo clean` frees immediately; projects built in the last 7 days are skipped; rebuild takes minutes"
     },
     {
       "id": "simulators-unavailable",
@@ -381,6 +397,19 @@
       "note": "Downloads files >180d old, EXCLUDING genome/legal/financial/personal (config exclude_patterns). Dry-run shows the list first."
     },
     {
+      "id": "claude-tmp-stale",
+      "category": "temp",
+      "method": "trash",
+      "paths": [
+        "/private/tmp/claude-*/*",
+        "/private/tmp/claude-*/bash-edit-diff/*"
+      ],
+      "stale_days": 1,
+      "risk": "safe",
+      "regenerates": true,
+      "note": "Claude Code session scratchpads + bash-edit-diff snapshots. Only entries with nothing modified in 1 day (whole tree checked) — live sessions are never touched"
+    },
+    {
       "id": "uv-installed",
       "category": "app-data",
       "risk": "never",
@@ -399,7 +428,7 @@
       "paths": [
         "~/.rustup/toolchains"
       ],
-      "note": "installed Rust toolchains \u2014 prune manually with rustup, never auto"
+      "note": "installed Rust toolchains — prune manually with rustup, never auto"
     },
     {
       "id": "runtimes-installed",
@@ -410,7 +439,7 @@
         "~/.bun/install",
         "~/.deno/bin"
       ],
-      "note": "installed runtimes \u2014 not cache"
+      "note": "installed runtimes — not cache"
     },
     {
       "id": "telegram-media",
@@ -437,14 +466,14 @@
       "paths": [
         "~/Library/Developer/Xcode/Archives"
       ],
-      "note": "release/distribution archives \u2014 needed for crash symbolication / resubmit. Ask, never auto"
+      "note": "release/distribution archives — needed for crash symbolication / resubmit. Ask, never auto"
     },
     {
       "id": "mole-deep-clean",
       "category": "advisory",
       "risk": "never",
       "method": "advisory",
-      "note": "for a deeper pass beyond these targets, run `mo clean` (mole, https://github.com/tw93/mole) interactively \u2014 TUI, asks before deleting, ships a safe whitelist (ollama/huggingface/gradle/m2 protected), needs sudo for system caches. Preview first with `mo clean --dry-run`. Deletes permanently (not via Trash), so it stays user-driven, never auto-run."
+      "note": "for a deeper pass beyond these targets, run `mo clean` (mole, https://github.com/tw93/mole) interactively — TUI, asks before deleting, ships a safe whitelist (ollama/huggingface/gradle/m2 protected), needs sudo for system caches. Preview first with `mo clean --dry-run`. Deletes permanently (not via Trash), so it stays user-driven, never auto-run."
     },
     {
       "id": "notion-partition-caches",
