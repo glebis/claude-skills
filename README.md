@@ -29,6 +29,7 @@ Per-skill setup (API keys, Python/Node deps) is documented in each skill's `SKIL
 
 | Added | Skill | What it does |
 | --- | --- | --- |
+| 2026-11 | [chrome-to-apple-passwords](./chrome-to-apple-passwords/) | Chrome / Arc / Brave / Edge passwords → Apple Passwords: filters junk and dead sites (asks before any DNS lookup), keeps router and LAN logins, checks after import that every entry arrived, age-encrypts what Apple skipped, then wipes the browser. Never prints passwords; offline self-test |
 | 2026-11 | [audiogram](./audiogram/) | Podcast audio → social video: a waveform lane per voice, word-by-word captions, 9:16 / 1:1 / 16:9, clip cutting, three themes |
 | 2026-11 | [podcast-briefing](./podcast-briefing/) | Text → two-voice podcast MP3: read-aloud lint (URLs, long numbers, tables, IDs), optional emotion markup tuned per model, ElevenLabs or Canopy Labs Orpheus (Groq / local), three sound packs, −16 LUFS master |
 | 2026-11 | [kinetic-ad](./kinetic-ad/) | Vertical kinetic-type ads in raea: physics letters, elastic chains, board camera, lens cuts on a 100 bpm grid, synthesised kick, ElevenLabs SFX |
@@ -212,6 +213,7 @@ Per-skill setup (API keys, Python/Node deps) is documented in each skill's `SKIL
 | [skill-studio](https://github.com/glebis/skill-studio) | Interview-driven skill/automation design; analyze sessions into new skills |
 | [recording](./recording/) | Demo mode — redact PII from outputs in real time while screen-sharing |
 | [skills/disk-cleanup](./skills/disk-cleanup/) | Survey and clean macOS caches, package data, crash dumps |
+| [chrome-to-apple-passwords](./chrome-to-apple-passwords/) | Move Chromium-browser passwords into Apple Passwords with filtering, a check after import, and an encrypted backup of anything skipped |
 | [skills/handoff](./skills/handoff/) | Hand a brief to an ACP agent in its own worktree and herdr workspace, then verify its work |
 | [wispr-fix](./wispr-fix/) | Queue and batch-apply Wispr dictation corrections |
 | [context-builder](./context-builder/) | Generate AI-transformation discovery prompts for consulting clients |
