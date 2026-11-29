@@ -1,4 +1,5 @@
 """FFmpeg assembly: level voices, place ident / stings / outro from a sound pack,
+lay out turns (segmented: stings between turns; live: short gaps, overlaps, reactions),
 two-pass loudnorm to -16 LUFS / -1.5 dBTP (stays under -1 dBTP after MP3 encode)."""
 import json, pathlib, subprocess
 
@@ -39,35 +40,101 @@ def level(src, dst, target, pre_af=""):
     return dst
 
 
-def mix(voice_files, pack_dir, out_mp3, work):
+LIVE_GAP = 0.25          # default breath between turns in live mode
+MIN_TURN_LEAD = 0.6      # an overlapping turn never starts earlier than this after the previous one
+REACTION_DB = -4.0       # reactions sit a little under the main voice, like an off-mic "mm-hm"
+REACTION_LAG = 0.12      # reactions land just after the word they follow
+DUCK_LEVEL, DUCK_RAMP = 0.55, 0.15   # the interrupted voice dips ~5 dB over 150 ms
+
+
+def natural_gap(prev, nxt):
+    """Gap in seconds between two turns when the script gives no +/- modifier (live mode).
+
+    prev / nxt are turn dicts: {"speaker", "text", "dur", ...}; prev["text"] is what was just said.
+    Return a small positive number for a pause, or a negative one for an automatic overlap.
+    """
+    # TODO(you): shape the default rhythm of a live conversation here (see notes in the PR/chat).
+    return LIVE_GAP
+
+
+def _as_turns(items):
+    """Accept plain voice paths (old callers) or turn dicts from build/remix."""
+    return [it if isinstance(it, dict) else {"file": it} for it in items]
+
+
+def plan_timeline(turns, cue_durs, mode="segmented"):
+    """Pure timing: where every clip starts. turns carry measured "dur" (and reactions theirs).
+    Returns events [(kind, key, start, extra)] — kept separate from ffmpeg so it is testable."""
+    events = [("cue", "ident", 0.0, {})]
+    t = cue_durs["ident"] - INTRO_OVERLAP
+    prev, prev_ev, n_sting = None, None, 0
+    for i, tr in enumerate(turns):
+        if prev is not None:
+            sting = tr.get("sting")
+            if sting is None:
+                sting = mode == "segmented" and tr.get("gap") is None
+            prev_end = prev["_start"] + prev["dur"]
+            if sting:
+                name = f"sting{n_sting % 3 + 1}"; n_sting += 1      # rotate the three stings
+                s = prev_end + STING_GAP; events.append(("cue", name, s, {}))
+                t = s + cue_durs[name] - STING_TAIL_OVERLAP
+            else:
+                gap = tr["gap"] if tr.get("gap") is not None else natural_gap(prev, tr)
+                t = max(prev_end + gap, prev["_start"] + MIN_TURN_LEAD)
+                if t < prev_end:                                    # interruption: dip the tail
+                    prev_ev[3]["duck_from"] = round(t - prev["_start"], 3)
+        tr["_start"] = t
+        ev = ("voice", i, t, {}); events.append(ev)
+        for j, r in enumerate(tr.get("overlays", [])):
+            at = t + r["at"] * tr["dur"] + REACTION_LAG
+            at = min(max(at, t + 0.3), t + tr["dur"] - 0.1)
+            events.append(("reaction", (i, j), at, {}))
+        prev, prev_ev = tr, ev
+    speech_end = max(s + (turns[k[0]]["overlays"][k[1]]["dur"] if kind == "reaction" else turns[k]["dur"])
+                     for kind, k, s, _ in events if kind != "cue")
+    events.append(("cue", "outro", speech_end + OUTRO_GAP, {}))
+    return events
+
+
+def mix(voice_files, pack_dir, out_mp3, work, mode="segmented"):
     work = pathlib.Path(work); work.mkdir(parents=True, exist_ok=True)
     cue = {n: level(pack_dir / f"{n}.mp3", work / f"{n}.wav", MUSIC_LUFS)
            for n in ("ident", "sting1", "sting2", "sting3", "outro")}
-    vox = [level(v, work / f"v{i:02d}.wav", VOICE_LUFS, TRIM) for i, v in enumerate(voice_files)]
+    turns = _as_turns(voice_files)
+    for i, tr in enumerate(turns):
+        tr["_wav"] = level(tr["file"], work / f"v{i:02d}.wav", VOICE_LUFS, TRIM); tr["dur"] = dur(tr["_wav"])
+        for j, r in enumerate(tr.get("overlays", [])):
+            r["_wav"] = level(r["file"], work / f"v{i:02d}r{j}.wav", VOICE_LUFS + REACTION_DB, TRIM)
+            r["dur"] = dur(r["_wav"])
+    events = plan_timeline(turns, {n: dur(p) for n, p in cue.items()}, mode)
 
-    events, t = [("ident", cue["ident"], 0.0)], dur(cue["ident"]) - INTRO_OVERLAP
-    for i, v in enumerate(vox):
-        events.append((pathlib.Path(voice_files[i]).stem, v, t)); t += dur(v)
-        if i < len(vox) - 1:
-            name = f"sting{i % 3 + 1}"                    # rotate the three stings
-            s = t + STING_GAP; events.append((name, cue[name], s))
-            t = s + dur(cue[name]) - STING_TAIL_OVERLAP
-    events.append(("outro", cue["outro"], t + OUTRO_GAP))
-
-    ins, filt = [], []
-    for k, (_, path, start) in enumerate(events):
+    ins, filt, timeline = [], [], []
+    for k, (kind, key, start, extra) in enumerate(events):
+        if kind == "cue":
+            path, name = cue[key], key
+        elif kind == "voice":
+            path, name = turns[key]["_wav"], pathlib.Path(turns[key]["file"]).stem
+        else:
+            r = turns[key[0]]["overlays"][key[1]]; path, name = r["_wav"], pathlib.Path(r["file"]).stem
         ins += ["-i", path]; ms = int(round(start * 1000))
-        filt.append(f"[{k}:a]adelay={ms}|{ms}[e{k}]")
+        pre_f = ""
+        if "duck_from" in extra:
+            d0 = extra["duck_from"]
+            pre_f = (f"volume='if(lt(t,{d0}),1,max({DUCK_LEVEL},1-(t-{d0})/{DUCK_RAMP}*{1 - DUCK_LEVEL}))'"
+                     ":eval=frame,")
+        filt.append(f"[{k}:a]{pre_f}adelay={ms}|{ms}[e{k}]")
+        timeline.append({"name": name, "start": round(start, 2), **extra})
     filt.append("".join(f"[e{k}]" for k in range(len(events))) +
                 f"amix=inputs={len(events)}:normalize=0:dropout_transition=0[mix]")
     pre = work / "premaster.wav"
-    ff(*ins, "-filter_complex", ";".join(filt), "-map", "[mix]", "-c:a", "pcm_s16le", pre)
+    # float premaster: two voices overlapping can sum past 0 dBFS — loudnorm below brings it back
+    ff(*ins, "-filter_complex", ";".join(filt), "-map", "[mix]", "-c:a", "pcm_f32le", pre)
 
     m = _loudnorm_json(pre, "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json")
     ln = (f"loudnorm=I=-16:TP=-1.5:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
           f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
     ff("-i", pre, "-af", f"{ln},aresample=44100", "-b:a", "192k", out_mp3)
-    return [{"name": n, "start": round(s, 2)} for n, _, s in events]
+    return timeline
 
 
 # ---------- pack creation (auto-cut from one generated theme) ----------

@@ -20,8 +20,10 @@ Ask through **cenno** (fallback AskUserQuestion) — one question per decision:
 2. Voices A and B — offer `pb voices --provider X`; ElevenLabs accepts any voice ID.
 3. Language (`en`, `ru`, …), target length (default 60–90 s), sound pack (`pb packs`: warm / glassy / cinematic — play `assets/packs/<p>/ident.mp3` if they want to hear them).
 4. **Emotion support on/off.** On = every script written for the user gets emotion markup tuned to the chosen model (see §3).
+5. **Mix style:** `segmented` (a sting between every turn, news-bulletin feel) or `live` (turns flow into each other,
+   voices can cut in and react — conversation feel; see §3b).
 
-Then: `pb setup --provider P --voice-a A --voice-b B --language xx --pack NAME --emotion on|off [--orpheus-backend groq|local] [--target 60-90]`
+Then: `pb setup --provider P --voice-a A --voice-b B --language xx --pack NAME --emotion on|off --mix segmented|live [--orpheus-backend groq|local] [--target 60-90]`
 and verify with `pb setup --check`. If a voice is "in the public library", ask before
 `pb setup --add-library-voice ID` (uses an account voice slot). Any other knob: `pb setup --set providers.elevenlabs.speed=1.12`.
 Ask before changing voices the user chose. Warn if a voice isn't verified for the script language (accent).
@@ -54,14 +56,28 @@ Write neutral lowercase tags (`[excited]`, `[laugh]`); the build converts them (
 Dose: news → sparse (reactions, transitions, jokes); dialogue / NotebookLM-style banter → one tag every 1–2 sentences.
 Lint errors on tags a model can't voice. With emotion off, tags are stripped automatically.
 
+## 3b. Live mixing (when mix is `live` — config, front matter `mix: live`, or `--mix live`)
+
+Write it like a conversation, not alternating monologues: shorter turns (15–40 words), the other voice
+answering, asking, pushing back. Then add the overlap markup — sparingly, or it turns into noise:
+- `## B -0.4` → B cuts in 0.4 s before A finishes (A's tail dips ~5 dB under B). Use where B *reacts*
+  (an "oh wait", a joke landing, a quick question) — about one turn in three. Keep overlaps 0.2–0.8 s; lint warns past 1.5 s.
+- `## A +0.8` → a deliberate pause (a beat before a punchline or a topic change).
+- `{B: mm-hm}` inside A's turn → a short reaction by B laid over A just after that word. 1–4 words
+  (`mm-hm`, `right`, `no way`, `[laugh]`), at most one per turn, after the first phrase — never at the very start.
+  Each reaction is its own short TTS clip (costs a few credits; cached like segments).
+- `## A sting` → a sting before this turn, for a real change of topic. Live mode has no stings otherwise.
+The first segment always enters over the ident. A voice never reacts to itself (lint error). `--dry-run` shows
+every turn's gap and each reaction with its position. Switching mode needs no new TTS: `pb remix OUT --mix live`.
+
 ## 4. Build
 
 1. `pb build script.md -o OUT --dry-run` — shows rendered text per voice, chars (≈ ElevenLabs credits), estimated length.
-2. `pb build script.md -o OUT` (overrides: `--provider`, `--pack`, `--emotion on|off`). Unchanged segments are cached by hash —
+2. `pb build script.md -o OUT` (overrides: `--provider`, `--pack`, `--emotion on|off`, `--mix segmented|live`). Unchanged segments are cached by hash —
    re-running after editing one segment regenerates only that one.
 3. Over target → shorten the text and rebuild. Then `afplay OUT/episode.mp3` and give the full path.
 
-Output: `OUT/episode.mp3`, `OUT/voice/NN_X.(mp3|wav)` + rendered `.txt`, `OUT/script.md`, `OUT/manifest.json` (timeline, loudness).
+Output: `OUT/episode.mp3`, `OUT/voice/NN_X.(mp3|wav)` (+ `NNrJ_X` reactions) + rendered `.txt`, `OUT/script.md`, `OUT/manifest.json` (timeline, loudness).
 Other pack without new TTS: `pb remix OUT --pack glassy`. New pack: `pb pack-new NAME --prompt "…"` (ElevenLabs music,
 auto-cut into ident / 3 stings / outro, saved to `~/.config/podcast-briefing/packs/`). Prompt tips: `references/providers.md`.
 
@@ -69,6 +85,9 @@ auto-cut into ident / 3 stings / outro, saved to `~/.config/podcast-briefing/pac
 
 Ident 3.6 s (voice enters over its last 0.8 s) · stings 0.8 s, rotating 1→2→3 · outro ≤4.5 s · no music under speech ·
 voices level-matched, head/tail silence trimmed · two-pass loudnorm −16 LUFS, true peak ≤ −1.5 dBTP before MP3 encode.
+Live: default gap from `natural_gap()` (0.25 s base) · an overlapping turn starts ≥0.6 s after the previous one began ·
+interrupted voice ducks to 0.55 over 150 ms · reactions −4 dB under the voice, 0.12 s after their word,
+placed by character position (no word timestamps from Orpheus) · float premaster so crosstalk can't clip.
 
 ## Network & processes (what the code touches)
 

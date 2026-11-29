@@ -16,6 +16,7 @@ DEFAULTS = {
     "language": "en",
     "pack": "warm",
     "emotion": False,
+    "mix": "segmented",  # segmented (stings between turns) | live (turns flow, overlaps, reactions)
     "target_seconds": [60, 90],
     "providers": {
         "elevenlabs": {

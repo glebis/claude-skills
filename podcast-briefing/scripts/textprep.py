@@ -13,6 +13,17 @@ Script format (script.md):
     ## B
     Second segment, voice B.
 
+Live mixing (front matter `mix: live`, config "mix", or `build --mix live`):
+
+    ## B -0.4         B cuts in 0.4 s before A finishes (A's tail dips under B)
+    ## A +0.8         a deliberate pause before A
+    ## A sting        play a sting before this turn (live mode has none by default)
+    ## B nosting      no sting here (segmented mode)
+    That's the plan {A: mm-hm} for next quarter.
+                      a short reaction by A, laid over B at that point of the line
+
+Header modifiers work in both modes; an explicit +/- gap also drops the sting there.
+
 `prep`  = safe mechanical cleanup (markdown, links, whitespace) + segmenting.
 `lint`  = report what a TTS would read badly (URLs, long numbers, tables, code…).
 Rewriting flagged items is a judgement call left to the agent (see SKILL.md).
@@ -35,16 +46,51 @@ def parse_script(text):
                 k, v = line.split(":", 1)
                 meta[k.strip()] = v.strip()
     segs = []
-    for m in re.finditer(r"^## +([A-Za-z0-9_-]+)[^\n]*\n(.*?)(?=^## |\Z)", body, re.S | re.M):
-        txt = re.sub(r"\s+", " ", m.group(2)).strip()
+    for m in re.finditer(r"^## +([A-Za-z0-9_-]+)([^\n]*)\n(.*?)(?=^## |\Z)", body, re.S | re.M):
+        txt = re.sub(r"\s+", " ", m.group(3)).strip()
         if txt:
-            segs.append({"speaker": m.group(1).upper(), "text": txt})
+            host, overlays = split_overlays(txt)
+            segs.append({"speaker": m.group(1).upper(), "text": host, "overlays": overlays,
+                         **header_mods(m.group(2))})
     return meta, segs
+
+
+OVERLAY_RX = re.compile(r"\{([A-Za-z0-9_-]+):\s*([^{}]+?)\s*\}")
+
+
+def header_mods(rest):
+    """'-0.4' / '+0.8' -> gap seconds (negative = overlap); 'sting' / 'nosting' -> sting flag.
+    Anything else on the header line (a label like '— intro') is ignored."""
+    gap, sting = None, None
+    for tok in rest.split():
+        if re.fullmatch(r"[+-]\d*\.?\d+", tok):
+            gap = float(tok)
+        elif tok.lower() in ("sting", "nosting"):
+            sting = tok.lower() == "sting"
+    return {"gap": gap, "sting": sting}
+
+
+def split_overlays(text):
+    """Pull '{B: mm-hm}' reactions out of a turn. Each keeps `at`: its position as a fraction
+    of the spoken (tag-stripped) host text — the mixer turns that into seconds."""
+    host, overlays, pos = "", [], 0
+    for m in OVERLAY_RX.finditer(text):
+        host += text[pos:m.start()]; pos = m.end()
+        overlays.append({"speaker": m.group(1).upper(), "text": m.group(2), "_before": host})
+    host = re.sub(r"\s+([,.!?;:…])", r"\1", re.sub(r"\s{2,}", " ", host + text[pos:])).strip()
+    total = max(1, len(emotion.strip(host)))
+    for o in overlays:
+        o["at"] = round(min(1.0, len(emotion.strip(o.pop("_before"))) / total), 3)
+    return host, overlays
 
 
 def dump_script(meta, segs):
     head = "---\n" + "".join(f"{k}: {v}\n" for k, v in meta.items()) + "---\n"
-    return head + "".join(f"\n## {s['speaker']}\n{s['text']}\n" for s in segs)
+    def hdr(s):
+        mods = ([f"{s['gap']:+g}"] if s.get("gap") is not None else []) + \
+               ({True: ["sting"], False: ["nosting"]}.get(s.get("sting"), []))
+        return " ".join([f"## {s['speaker']}", *mods])
+    return head + "".join(f"\n{hdr(s)}\n{s['text']}\n" for s in segs)
 
 
 # ---------- prep ----------
@@ -109,6 +155,19 @@ RULES = [
 ]
 
 
+LIVE_GAP_ESTIMATE = 0.25
+
+
+def transition_estimate(seg, mode):
+    """Seconds added (or removed, when negative) between the previous turn and this one."""
+    sting = seg.get("sting")
+    if sting is None:
+        sting = mode == "segmented" and seg.get("gap") is None
+    if sting:
+        return MUSIC_OVERHEAD_S["per_gap"]
+    return seg["gap"] if seg.get("gap") is not None else LIVE_GAP_ESTIMATE
+
+
 def _sentences(text):
     return [s for s in re.split(r"(?<=[.!?…])\s+", emotion.strip(text)) if s]
 
@@ -136,6 +195,25 @@ def lint(script_text, cfg=None, tag_style=None, emotion_on=False):
         if len(body.split()) > 130:
             issues.append({"seg": i, "code": "long-segment", "severity": "warning",
                            "msg": f"{len(body.split())} words — over ~50 s for one voice", "match": ""})
+        for o in s.get("overlays", []):
+            n = len(emotion.strip(o["text"]).split())
+            if o["speaker"] == s["speaker"]:
+                issues.append({"seg": i, "code": "self-reaction", "severity": "error",
+                               "msg": "a reaction must come from the other voice", "match": o["text"]})
+            elif n > 6:
+                issues.append({"seg": i, "code": "long-reaction", "severity": "warning",
+                               "msg": f"{n}-word reaction — make it its own turn with a negative gap", "match": o["text"]})
+            if o["at"] < 0.15:
+                issues.append({"seg": i, "code": "early-reaction", "severity": "warning",
+                               "msg": "reaction right at the start of a turn — move it after the first phrase",
+                               "match": o["text"]})
+        if s.get("gap") is not None and i == 1:
+            issues.append({"seg": i, "code": "gap-first", "severity": "info",
+                           "msg": "gap on the first turn is ignored (it enters over the ident)", "match": ""})
+        elif s.get("gap") is not None and s["gap"] < -1.5:
+            issues.append({"seg": i, "code": "deep-overlap", "severity": "warning",
+                           "msg": f"{-s['gap']:g} s of crosstalk — both lines get hard to follow past ~1 s",
+                           "match": ""})
         if tag_style:
             tg = emotion.tags(body)
             if tg and not emotion_on:
@@ -150,9 +228,12 @@ def lint(script_text, cfg=None, tag_style=None, emotion_on=False):
                                "match": ", ".join(bad)})
     lang = meta.get("language", (cfg or {}).get("language", "en"))
     words = sum(len(emotion.strip(s["text"]).split()) for s in segs)
-    est = words / WPM.get(lang, 150) * 60 + MUSIC_OVERHEAD_S["base"] + MUSIC_OVERHEAD_S["per_gap"] * max(0, len(segs) - 1)
+    mode = meta.get("mix", (cfg or {}).get("mix", "segmented"))
+    est = words / WPM.get(lang, 150) * 60 + MUSIC_OVERHEAD_S["base"] + \
+        sum(transition_estimate(s, mode) for s in segs[1:])
     lo, hi = (cfg or {}).get("target_seconds", [60, 90])
     stats = {"segments": len(segs), "words": words, "chars": sum(len(s["text"]) for s in segs),
+             "reactions": sum(len(s.get("overlays", [])) for s in segs), "mix": mode,
              "estimated_seconds": round(est, 1), "target": [lo, hi], "language": lang}
     if est > hi:
         issues.append({"seg": None, "code": "too-long", "severity": "warning",
