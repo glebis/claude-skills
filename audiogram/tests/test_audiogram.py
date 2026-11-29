@@ -94,7 +94,7 @@ def test_frames_render_in_every_format(episode, fmt):
     sc = render.Scene(src, audio.levels(src["tracks"], render.HOP),
                       captions.words_from_manifest(src["manifest"], episode), fmt=fmt, title="T")
     im = sc.frame(0.7)
-    assert im.size == render.FORMATS[fmt][:2]
+    assert im.size == render.FORMATS[fmt]["size"]
     px = np.asarray(im)
     assert px.std() > 5                                    # something was drawn over the gradient
 
@@ -106,3 +106,35 @@ def test_encode_short_clip(episode, tmp_path):
     d = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration",
                                        "-of", "csv=p=0", str(out)]))
     assert abs(d - 2.0) < 0.15
+
+
+@pytest.mark.parametrize("fmt", list(render.FORMATS))
+@pytest.mark.parametrize("overview", [False, True])
+@pytest.mark.parametrize("captions", [False, True])
+@pytest.mark.parametrize("lanes", [1, 2, 3])
+def test_layout_stays_inside_safe_box(fmt, overview, captions, lanes):
+    L = render.layout(fmt, lanes, title_lines=2, captions=captions, overview=overview)
+    x0, y0, x1, y1 = L["safe_box"]
+    assert x0 <= L["x0"] and L["x1"] <= x1                                  # incl. the right-hand button rail
+    tops = [L["title_y"], L["lanes"][0][1]] + ([L["eyebrow_y"]] if "eyebrow_y" in L else [])
+    assert min(tops) >= y0
+    assert L["time_y"] + L["small_px"] <= y1                                  # timer clears the bottom UI
+    assert L["lane_h"] >= 120                                                 # lanes stay readable
+    if captions:
+        assert L["lanes"][-1][1] + L["lane_h"] <= L["cap"][0]
+    if overview:
+        assert (L["cap"][1] if captions else L["lanes"][-1][1] + L["lane_h"]) <= L["ov"][0] < L["ov"][1] < L["time_y"]
+
+
+def test_safe_off_uses_more_of_the_frame():
+    on, off = render.layout("9x16", 2), render.layout("9x16", 2, safe=False)
+    assert off["w"] > on["w"] and off["lane_h"] > on["lane_h"]
+
+
+def test_overview_reveals_progress(episode):
+    src = audio.load_source(episode)
+    sc = render.Scene(src, audio.levels(src["tracks"], render.HOP), [], fmt="9x16", overview=True,
+                      show_captions=False)
+    y0, y1 = sc.L["ov"]
+    strip = lambda t: np.asarray(sc.frame(t))[y0:y1, sc.margin:sc.margin + sc.lane_w].astype(int).sum()
+    assert strip(2.5) > strip(0.2)                                            # more of it bright later on

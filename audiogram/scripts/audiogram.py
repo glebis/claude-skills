@@ -4,8 +4,9 @@
   audiogram.py render SRC -o OUT.mp4 [--format 9x16|1x1|16x9] [--theme night|paper|ocean]
                       [--captions on|off] [--timing script|whisper] [--language xx]
                       [--title T] [--eyebrow E] [--footer F] [--names A=Daniel,B=Autumn]
+                      [--overview on|off] [--safe on|off]
                       [--start S] [--end E] [--fps 30] [--jobs N] [--font PATH]
-  audiogram.py still  SRC -o frame.png --at SECONDS [same look options]   # check the look, no encode
+  audiogram.py still  SRC -o frame.png --at SECONDS [--guides] [same look options]   # check the look, no encode
   audiogram.py words  SRC [--timing …]                                    # print caption timing as JSON
 
 SRC is a podcast-briefing episode folder (manifest.json + stems/ → one lane per voice) or any audio file
@@ -44,7 +45,8 @@ def build_scene(a, out_dir):
     eyebrow = a.eyebrow if a.eyebrow is not None else ("Podcast" if src["manifest"] else "")
     scene = render.Scene(src, lv, words, fmt=a.format, theme=a.theme, show_captions=a.captions == "on",
                          title=a.title if a.title is not None else src["title"], eyebrow=eyebrow,
-                         footer=a.footer or "", font_path=a.font)
+                         footer=a.footer or "", font_path=a.font, overview=a.overview == "on",
+                         safe=a.safe == "on")
     return src, scene
 
 
@@ -62,7 +64,8 @@ def cmd_render(a):
 def cmd_still(a):
     out = pathlib.Path(a.output); out.parent.mkdir(parents=True, exist_ok=True)
     _, scene = build_scene(a, out.parent)
-    scene.frame(a.at).save(out); print(out)
+    im = scene.frame(a.at)
+    (scene.guides(im) if a.guides else im).save(out); print(out)
 
 
 def cmd_words(a):
@@ -84,6 +87,10 @@ def main():
         s.add_argument("--language")
         s.add_argument("--title"); s.add_argument("--eyebrow"); s.add_argument("--footer")
         s.add_argument("--names", help="A=Daniel,B=Autumn"); s.add_argument("--font")
+        s.add_argument("--overview", choices=["on", "off"], default="off",
+                       help="whole-episode mini waveform per voice with a playhead (replaces the progress bar)")
+        s.add_argument("--safe", choices=["on", "off"], default="on",
+                       help="keep everything clear of Reels/TikTok/Shorts UI (9x16); off = plain margins")
 
     s = sp.add_parser("render"); s.set_defaults(f=cmd_render); look(s)
     s.add_argument("-o", "--output", required=True)
@@ -92,6 +99,7 @@ def main():
 
     s = sp.add_parser("still"); s.set_defaults(f=cmd_still); look(s)
     s.add_argument("-o", "--output", required=True); s.add_argument("--at", type=float, required=True)
+    s.add_argument("--guides", action="store_true", help="tint the areas platform UI covers")
 
     s = sp.add_parser("words"); s.set_defaults(f=cmd_words)
     s.add_argument("src"); s.add_argument("--timing", choices=["script", "whisper"], default="script")

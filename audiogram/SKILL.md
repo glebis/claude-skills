@@ -8,7 +8,9 @@ allowed-tools: Bash, Read
 
 Podcast audio → MP4 with one waveform lane per voice (scrolling bars: spoken part in full colour, what's coming
 as a faint preview, the speaking voice glows), speaker names, reaction chips (`“mm-hm”`), word-by-word captions,
-title, progress bar. H.264 + AAC 48 kHz, `+faststart` — uploads as-is to Instagram, TikTok, YouTube, LinkedIn, Telegram.
+title, and either a progress bar or an **overview strip** (`--overview on`: the whole clip as a mini waveform per
+voice with a playhead — viewers see where the next speaker comes in and can scrub straight to it).
+Everything is kept **inside the platform-safe area** by default. H.264 + AAC 48 kHz, `+faststart` — uploads as-is to Instagram, TikTok, YouTube, LinkedIn, Telegram.
 
 CLI: `python3 ~/.claude/skills/audiogram/scripts/audiogram.py <command>` (below: `ag`).
 Needs `ffmpeg`/`ffprobe`, Python `numpy`, `Pillow`; `requests` + `GROQ_API_KEY` only for `--timing whisper`
@@ -27,12 +29,21 @@ Needs `ffmpeg`/`ffprobe`, Python `numpy`, `Pillow`; `requests` + `GROQ_API_KEY` 
 
 1. Pick format with the user if unclear: `9x16` (Reels/TikTok/Shorts, default), `1x1` (feed), `16x9` (YouTube, LinkedIn).
    Theme: `night` (default, dark), `paper` (light, no glow), `ocean` (deep blue).
-2. `ag still SRC -o /tmp/f.png --at 14 [--format … --theme …]` — render one frame and **Read the PNG** to check
-   the look (pick a moment where both voices or a reaction are on screen). Cheap; iterate here, not on full renders.
+2. `ag still SRC -o /tmp/f.png --at 14 --guides [--format … --theme … --overview on]` — render one frame and
+   **Read the PNG** (pick a moment where both voices or a reaction are on screen). `--guides` tints what platform
+   UI covers; nothing should sit in the red. Cheap; iterate here, not on full renders.
 3. `ag render SRC -o OUT.mp4 [--format 9x16] [--theme night] [--title T] [--eyebrow E] [--footer "@handle"]`.
    Renders in parallel chunks (~20 s for a 70 s vertical video on an M-series Mac).
 4. Social clip of a longer episode: `--start 23 --end 53` (progress bar and timer count the clip; audio fades
    at the cut points). Keep Reels/Shorts clips under 60–90 s; start on a line that makes sense on its own.
+
+## Safe area (`--safe on`, default)
+
+9x16 keeps 220 px top / 480 px bottom / 140 px right (+ the same on the left, so centred text stays centred) of
+1080×1920 clear — the union of Instagram Reels and TikTok overlays (account row, caption + audio row, nav bar,
+like/comment/share rail); YouTube Shorts fits inside. 1x1 and 16x9 keep a ~6 % margin (feed crops, LinkedIn/X
+players). The bottom ~quarter of a vertical video is left as plain background on purpose — the platform's
+caption and buttons go there. `--safe off` only for places with no overlays (a website embed, a presentation).
 
 ## 3. Captions
 
@@ -46,7 +57,7 @@ Needs `ffmpeg`/`ffprobe`, Python `numpy`, `Pillow`; `requests` + `GROQ_API_KEY` 
 
 ## 4. Deliver
 
-Give the full path of the MP4 and offer `open OUT.mp4`. Don't upload anywhere without asking.
+Save to `~/Downloads/<name>.mp4` unless the user names a place. Give the full path and offer `open OUT.mp4`. Don't upload anywhere without asking.
 
 ## Design notes (scripts/render.py)
 

@@ -25,11 +25,49 @@ THEMES = {
 }
 
 FORMATS = {
-    # W, H, title_y, lanes (y0, y1), captions (y0, y1), progress_y, caption px, bar pitch, bar width
-    "9x16": (1080, 1920, 150, (430, 1230), (1330, 1680), 1790, 66, 14, 8),
-    "1x1": (1080, 1080, 78, (190, 640), (680, 940), 1010, 50, 13, 7),
-    "16x9": (1920, 1080, 78, (190, 640), (680, 940), 1010, 54, 15, 8),
+    # safe = (top, right, bottom, left) px kept clear of platform UI.
+    # 9x16 is the union of Instagram Reels and TikTok overlays on 1080x1920: account/header row at the top,
+    # caption + audio row + nav at the bottom, like/comment/share rail on the right. YouTube Shorts fits inside.
+    "9x16": {"size": (1080, 1920), "safe": (220, 140, 480, 60), "cap_px": 60, "pitch": 14, "bar_w": 8},
+    "1x1": {"size": (1080, 1080), "safe": (64, 64, 64, 64), "cap_px": 50, "pitch": 13, "bar_w": 7},
+    "16x9": {"size": (1920, 1080), "safe": (64, 96, 64, 96), "cap_px": 54, "pitch": 15, "bar_w": 8},
 }
+PLAIN_MARGIN = 0.075          # --safe off: plain even margins, use the whole frame
+
+
+def layout(fmt, n_lanes, title_lines=1, eyebrow=True, captions=True, overview=False, safe=True):
+    """Stack header / lanes / captions / overview-or-progress / timer inside the safe box.
+    Horizontal margins are symmetric (the larger side wins) so centred captions stay centred on screen."""
+    spec = FORMATS[fmt]; W, H = spec["size"]; px = spec["cap_px"]
+    top, right, bottom, left = spec["safe"] if safe else (int(PLAIN_MARGIN * min(W, H)),) * 4
+    side = max(left, right)
+    L = {"W": W, "H": H, "x0": side, "x1": W - side, "w": W - 2 * side, "cap_px": px,
+         "pitch": spec["pitch"], "bar_w": spec["bar_w"], "safe_box": (left, top, W - right, H - bottom)}
+    gap = int(px * 0.8)
+    y = top
+    L["eyebrow_px"], L["title_px"] = int(px * 0.36), int(px * 0.82)
+    if eyebrow:
+        L["eyebrow_y"] = y; y += L["eyebrow_px"] + 14
+    L["title_y"] = y; y += int(L["title_px"] * 1.15 * title_lines) if title_lines else 0
+    lanes_y0 = y + gap if (title_lines or eyebrow) else y
+    # bottom-up
+    L["small_px"] = int(px * 0.36)
+    y = H - bottom - L["small_px"] - 4
+    L["time_y"] = y
+    if overview:
+        L["ov_row"] = int(px * 0.62); L["ov_gap"] = 8
+        ov_h = n_lanes * L["ov_row"] + (n_lanes - 1) * L["ov_gap"]
+        L["ov"] = (y - 16 - ov_h, y - 16); block = L["ov"][0]
+    else:
+        L["prog_y"] = y - 18; block = L["prog_y"] - 10
+    if captions:
+        L["cap"] = (block - gap - int(px * 1.22 * 2 + 24), block - gap)
+        lanes_y1 = L["cap"][0] - gap // 2
+    else:
+        lanes_y1 = block - gap
+    L["lane_h"] = int((lanes_y1 - lanes_y0) / max(1, n_lanes))
+    L["lanes"] = [(L["x0"], lanes_y0 + i * L["lane_h"]) for i in range(n_lanes)]
+    return L
 
 FONT_PATHS = [
     "~/Library/Fonts/Inter-VariableFont_opsz,wght.ttf", "/Library/Fonts/Inter-VariableFont_opsz,wght.ttf",
@@ -78,23 +116,23 @@ class Scene:
     """Everything needed to draw any frame. Picklable (fonts are looked up lazily per process)."""
 
     def __init__(self, src, lv, words, fmt="9x16", theme="night", show_captions=True, title="",
-                 eyebrow="", footer="", font_path=None):
-        (self.W, self.H, self.title_y, lanes, capbox, self.prog_y, self.cap_px,
-         self.pitch, self.bar_w) = FORMATS[fmt]
+                 eyebrow="", footer="", font_path=None, overview=False, safe=True):
         self.th = THEMES[theme]; self.font_path = font_path
         self.tracks, self.lv, self.dur = src["tracks"], lv, src["duration"]
         self.words = words or []
         self.pages = cap.pages(self.words) if show_captions else []
         self.show_captions = show_captions and bool(self.pages)
         self.title, self.eyebrow, self.footer = title, eyebrow, footer
+        self.overview = overview
         self.clip = (0.0, self.dur)          # progress + timer count the exported clip, not the whole episode
-        y0, y1 = lanes if self.show_captions else (lanes[0], capbox[1])
-        self.capbox = capbox
-        self.margin = int(0.075 * self.W)
-        self.lane_w = self.W - 2 * self.margin
-        n = len(self.tracks)
-        self.lane_h = int((y1 - y0) / n)
-        self.lanes = [(self.margin, y0 + i * self.lane_h) for i in range(n)]
+        self._ov_key = None
+        spec = FORMATS[fmt]
+        w_guess = spec["size"][0] - 2 * max(spec["safe"][1], spec["safe"][3])
+        tlines = min(2, len(self._wrap(title, self.f(int(spec["cap_px"] * 0.82), 750), w_guess))) if title else 0
+        self.L = L = layout(fmt, len(self.tracks), tlines, bool(eyebrow), self.show_captions, overview, safe)
+        self.W, self.H, self.cap_px, self.pitch, self.bar_w = L["W"], L["H"], L["cap_px"], L["pitch"], L["bar_w"]
+        self.margin, self.lane_w, self.lane_h, self.lanes = L["x0"], L["w"], L["lane_h"], L["lanes"]
+        self.capbox = L.get("cap")
         self.bg = self._background()
 
     def f(self, size, weight=600):
@@ -111,18 +149,71 @@ class Scene:
         img = np.clip(img * vign[..., None], 0, 255).astype(np.uint8)
         self._bg_col = img[:, self.W // 2].copy()      # per-row colour, for text pre-blended over the gradient
         im = Image.fromarray(img); d = ImageDraw.Draw(im)                  # uint8 HxWx3 -> RGB
-        th, m = self.th, self.margin
+        th, m, L = self.th, self.margin, self.L
         if self.eyebrow:
-            self._spaced(d, (m, self.title_y - 46), self.eyebrow.upper(), self.f(int(self.cap_px * 0.36), 700),
-                         blend(self._bgat(self.title_y), th["voices"][0], 0.9), 4)
+            self._spaced(d, (m, L["eyebrow_y"]), self.eyebrow.upper(), self.f(L["eyebrow_px"], 700),
+                         blend(self._bgat(L["eyebrow_y"]), th["voices"][0], 0.9), 4)
         if self.title:
-            tf = self.f(int(self.cap_px * 0.82), 750)
+            tf = self.f(L["title_px"], 750)
             for i, line in enumerate(self._wrap(self.title, tf, self.lane_w)[:2]):
-                d.text((m, self.title_y + i * tf.size * 1.15), line, font=tf, fill=th["text"])
+                d.text((m, L["title_y"] + i * tf.size * 1.15), line, font=tf, fill=th["text"])
         if self.footer:
-            ff = self.f(int(self.cap_px * 0.36), 600)
-            d.text((m, self.prog_y + 22), self.footer, font=ff, fill=th["dim"])
+            d.text((m, L["time_y"]), self.footer, font=self.f(L["small_px"], 600), fill=th["dim"])
         return im
+
+    def guides(self, im):
+        """Tint what platform UI covers (for checking a still; never in the video)."""
+        x0, y0, x1, y1 = self.L["safe_box"]
+        ov = Image.new("RGBA", im.size, (255, 40, 40, 70)); d = ImageDraw.Draw(ov)
+        d.rectangle([x0, y0, x1 - 1, y1 - 1], fill=(0, 0, 0, 0))
+        out = im.convert("RGBA"); out.alpha_composite(ov)
+        return out.convert("RGB")
+
+    # ---------- overview strip ----------
+    def _overview_build(self):
+        """Whole-clip mini waveform, one row per voice: a dim copy and a bright copy, drawn once.
+        Per frame the bright copy is revealed up to the playhead."""
+        c0, c1 = self.clip
+        L, w = self.L, self.lane_w
+        row, gap = L["ov_row"], L["ov_gap"]
+        h = len(self.tracks) * row + (len(self.tracks) - 1) * gap
+        pitch, bw = 4 * SS, 2 * SS
+        ncol = (w * SS) // pitch
+        dim = Image.new("RGBA", (w * SS, h * SS), (0, 0, 0, 0)); bright = dim.copy()
+        dd, db = ImageDraw.Draw(dim), ImageDraw.Draw(bright)
+        for i, lv in enumerate(self.lv):
+            col = self.th["voices"][i % len(self.th["voices"])]
+            cy = (i * (row + gap) + row / 2) * SS
+            edges = np.linspace(c0 / HOP, c1 / HOP, ncol + 1)
+            for j in range(ncol):
+                a, b = int(edges[j]), max(int(edges[j]) + 1, int(edges[j + 1]))
+                seg = lv[max(0, a):max(0, min(len(lv), b))]
+                v = float(seg.max()) if seg.size else 0.0
+                if v < 0.02:
+                    continue
+                bh = max(bw * 0.5, v * row * 0.48 * SS)
+                x = j * pitch + pitch / 2
+                box = [x - bw / 2, cy - bh, x + bw / 2, cy + bh]
+                dd.rounded_rectangle(box, radius=bw / 2, fill=(*col, 80))
+                db.rounded_rectangle(box, radius=bw / 2, fill=(*col, 255))
+        self._ov = (dim.reduce(SS), bright.reduce(SS))
+        self._ov_key = self.clip
+
+    def _draw_overview(self, im, d, t):
+        if self._ov_key != self.clip:
+            self._overview_build()
+        dim, bright = self._ov
+        x0, (y0, y1) = self.margin, self.L["ov"]
+        c0, c1 = self.clip
+        p = max(0.0, min(1.0, (t - c0) / (c1 - c0))) if c1 > c0 else 0
+        px = int(round(self.lane_w * p))
+        im.paste(dim, (x0, y0), dim)
+        if px > 0:
+            done = bright.crop((0, 0, px, bright.height)); im.paste(done, (x0, y0), done)
+        hx = x0 + px
+        d.line([(hx, y0 - 8), (hx, y1 + 8)], fill=self.th["text"], width=3)
+        r = 6
+        d.ellipse([hx - r, y0 - 8 - r, hx + r, y0 - 8 + r], fill=self.th["text"])
 
     def _bgat(self, y):
         return tuple(int(v) for v in self._bg_col[int(max(0, min(self.H - 1, y)))])
@@ -213,16 +304,18 @@ class Scene:
             d.line([(px, ytop), (px, ybot)], fill=blend(self._bgat((ytop + ybot) / 2), th["text"], 0.12), width=2)
         if self.show_captions:
             self._captions(d, t)
-        # progress
-        m, y = self.margin, self.prog_y
-        d.rounded_rectangle([m, y - 3, m + self.lane_w, y + 3], radius=3, fill=blend(self._bgat(y), th["dim"], 0.35))
-        c0, c1 = self.clip
-        p = max(0.0, min(1.0, (t - c0) / (c1 - c0))) if c1 > c0 else 0
-        if p > 0:
-            d.rounded_rectangle([m, y - 3, m + max(6, int(self.lane_w * p)), y + 3], radius=3, fill=th["voices"][0])
-        tf = self.f(int(self.cap_px * 0.36), 600)
+        m, c0, c1 = self.margin, *self.clip
+        if self.overview:
+            self._draw_overview(im, d, t)
+        else:
+            y = self.L["prog_y"]
+            d.rounded_rectangle([m, y - 3, m + self.lane_w, y + 3], radius=3, fill=blend(self._bgat(y), th["dim"], 0.35))
+            p = max(0.0, min(1.0, (t - c0) / (c1 - c0))) if c1 > c0 else 0
+            if p > 0:
+                d.rounded_rectangle([m, y - 3, m + max(6, int(self.lane_w * p)), y + 3], radius=3, fill=th["voices"][0])
+        tf = self.f(self.L["small_px"], 600)
         tt = f"{fmt_time(max(0.0, t - c0))} / {fmt_time(c1 - c0)}"
-        d.text((m + self.lane_w - tf.getlength(tt), y + 22), tt, font=tf, fill=th["dim"])
+        d.text((m + self.lane_w - tf.getlength(tt), self.L["time_y"]), tt, font=tf, fill=th["dim"])
         return im
 
     def _captions(self, d, t):
