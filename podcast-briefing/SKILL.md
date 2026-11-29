@@ -77,7 +77,7 @@ every turn's gap and each reaction with its position. Switching mode needs no ne
    re-running after editing one segment regenerates only that one.
 3. Over target → shorten the text and rebuild. Then `afplay OUT/episode.mp3` and give the full path.
 
-Output: `OUT/episode.mp3`, `OUT/voice/NN_X.(mp3|wav)` (+ `NNrJ_X` reactions) + rendered `.txt`, `OUT/script.md`, `OUT/manifest.json` (timeline, loudness).
+Output: `OUT/episode.mp3`, `OUT/stems/{A,B,music}.wav` (per-voice tracks, same timing — the audiogram skill draws one waveform lane per voice from them), `OUT/voice/NN_X.(mp3|wav)` (+ `NNrJ_X` reactions) + rendered `.txt`, `OUT/script.md`, `OUT/manifest.json` (timeline, loudness).
 Other pack without new TTS: `pb remix OUT --pack glassy`. New pack: `pb pack-new NAME --prompt "…"` (ElevenLabs music,
 auto-cut into ident / 3 stings / outro, saved to `~/.config/podcast-briefing/packs/`). Prompt tips: `references/providers.md`.
 

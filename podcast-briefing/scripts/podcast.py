@@ -238,13 +238,15 @@ def _turns(out, seg_meta):
 
 def _finish(out, cfg, seg_meta, lang):
     ep = out / "episode.mp3"
-    timeline = mixer.mix(_turns(out, seg_meta), config.pack_dir(cfg["pack"]), ep, out / ".work", cfg["mix"])
+    timeline = mixer.mix(_turns(out, seg_meta), config.pack_dir(cfg["pack"]), ep, out / ".work", cfg["mix"],
+                         stems_dir=out / "stems")
+    stems = {p.stem: f"stems/{p.name}" for p in sorted((out / "stems").glob("*.wav"))}
     shutil.rmtree(out / ".work", ignore_errors=True)
     m, d = mixer.measure(ep), mixer.dur(ep)
     lo, hi = cfg["target_seconds"]
     (out / "manifest.json").write_text(json.dumps({
         "provider": cfg["provider"], "language": lang, "pack": cfg["pack"], "emotion": cfg["emotion"],
-        "mix": cfg["mix"], "segments": seg_meta, "timeline": timeline, "duration": round(d, 2), **m},
+        "mix": cfg["mix"], "segments": seg_meta, "timeline": timeline, "stems": stems, "duration": round(d, 2), **m},
         indent=2, ensure_ascii=False))
     print(f"\n{ep}\n{d:.1f}s · {m['lufs']:.1f} LUFS · true peak {m['true_peak']:.1f} dBTP")
     if d > hi:

@@ -1,0 +1,5 @@
+numpy>=1.26
+Pillow>=10.1      # load_default(size), variable-font axes
+requests>=2.32.4,<3  # only for --timing whisper (Groq); 2.32.4 fixes CVE-2024-47081
+# system tools: ffmpeg + ffprobe on PATH; sops (optional, for GROQ_API_KEY from secrets.enc.yaml)
+# tests: pytest

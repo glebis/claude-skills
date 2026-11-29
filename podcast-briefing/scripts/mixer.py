@@ -96,7 +96,22 @@ def plan_timeline(turns, cue_durs, mode="segmented"):
     return events
 
 
-def mix(voice_files, pack_dir, out_mp3, work, mode="segmented"):
+def _speaker_of(stem):
+    """'03_A' / '04r1_B' -> 'A' / 'B' (file naming used by build)."""
+    return stem.rsplit("_", 1)[-1] if "_" in stem else "voice"
+
+
+def _render(clips, dst, codec_args):
+    """clips: [(path, pre_filter, delay_ms, group)] -> one mixed file."""
+    ins, filt = [], []
+    for k, (path, pre_f, ms, _) in enumerate(clips):
+        ins += ["-i", path]; filt.append(f"[{k}:a]{pre_f}adelay={ms}|{ms}[e{k}]")
+    filt.append("".join(f"[e{k}]" for k in range(len(clips))) +
+                f"amix=inputs={len(clips)}:normalize=0:dropout_transition=0[mix]")
+    ff(*ins, "-filter_complex", ";".join(filt), "-map", "[mix]", *codec_args, dst)
+
+
+def mix(voice_files, pack_dir, out_mp3, work, mode="segmented", stems_dir=None):
     work = pathlib.Path(work); work.mkdir(parents=True, exist_ok=True)
     cue = {n: level(pack_dir / f"{n}.mp3", work / f"{n}.wav", MUSIC_LUFS)
            for n in ("ident", "sting1", "sting2", "sting3", "outro")}
@@ -108,27 +123,32 @@ def mix(voice_files, pack_dir, out_mp3, work, mode="segmented"):
             r["dur"] = dur(r["_wav"])
     events = plan_timeline(turns, {n: dur(p) for n, p in cue.items()}, mode)
 
-    ins, filt, timeline = [], [], []
-    for k, (kind, key, start, extra) in enumerate(events):
+    clips, timeline = [], []
+    for kind, key, start, extra in events:
         if kind == "cue":
-            path, name = cue[key], key
+            path, name, group = cue[key], key, "music"
         elif kind == "voice":
-            path, name = turns[key]["_wav"], pathlib.Path(turns[key]["file"]).stem
+            tr = turns[key]; path, name = tr["_wav"], pathlib.Path(tr["file"]).stem
+            group = tr.get("speaker") or _speaker_of(name)
         else:
             r = turns[key[0]]["overlays"][key[1]]; path, name = r["_wav"], pathlib.Path(r["file"]).stem
-        ins += ["-i", path]; ms = int(round(start * 1000))
+            group = r.get("speaker") or _speaker_of(name)
         pre_f = ""
         if "duck_from" in extra:
             d0 = extra["duck_from"]
             pre_f = (f"volume='if(lt(t,{d0}),1,max({DUCK_LEVEL},1-(t-{d0})/{DUCK_RAMP}*{1 - DUCK_LEVEL}))'"
                      ":eval=frame,")
-        filt.append(f"[{k}:a]{pre_f}adelay={ms}|{ms}[e{k}]")
-        timeline.append({"name": name, "start": round(start, 2), **extra})
-    filt.append("".join(f"[e{k}]" for k in range(len(events))) +
-                f"amix=inputs={len(events)}:normalize=0:dropout_transition=0[mix]")
+        clips.append((path, pre_f, int(round(start * 1000)), group))
+        timeline.append({"name": name, "start": round(start, 2), "end": round(start + dur(path), 2),
+                         "track": group, **extra})
     pre = work / "premaster.wav"
     # float premaster: two voices overlapping can sum past 0 dBFS — loudnorm below brings it back
-    ff(*ins, "-filter_complex", ";".join(filt), "-map", "[mix]", "-c:a", "pcm_f32le", pre)
+    _render(clips, pre, ["-c:a", "pcm_f32le"])
+    if stems_dir:                      # one track per voice (+ music), same timing as the mix
+        stems_dir = pathlib.Path(stems_dir); stems_dir.mkdir(parents=True, exist_ok=True)
+        for g in sorted({c[3] for c in clips}):
+            _render([c for c in clips if c[3] == g], stems_dir / f"{g}.wav",
+                    ["-ac", "1", "-ar", "22050", "-c:a", "pcm_s16le"])
 
     m = _loudnorm_json(pre, "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json")
     ln = (f"loudnorm=I=-16:TP=-1.5:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
