@@ -1,0 +1,11 @@
+# Reviewed findings for SkillSpector. Use with: skillspector scan . --baseline .skillspector-baseline.yaml
+version: 2
+rules:
+  - id: "AST4"
+    path: "scripts/pwmigrate.py"
+    reason: "Fixed argument lists, no shell: dig (hostname checked against HOSTNAME_RE first), age/age-keygen (user-supplied key path and output path), trash, and osascript with the path passed via argv, never inserted into the script text"
+  - id: "TT2"
+    path: "scripts/pwmigrate.py"
+    reason: "The tainted source is PWMIGRATE_DIR, the user's own override for the work directory. It only chooses where the user's own files go and is never interpreted as code"
+  - id: "LP3"
+    reason: "Accepted: declaring allowed-tools would pre-approve Bash while the skill runs, which widens access. Tool use stays under the normal permission prompts"
