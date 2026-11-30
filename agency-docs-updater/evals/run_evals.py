@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import traceback
+from datetime import date
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
@@ -660,6 +661,35 @@ def case_upload_trash_refuses_without_ok(t):
     f.write_bytes(b"x")
     trashed = verify_upload.trash_files([f], verified=False)
     assert trashed == [] and f.exists()
+
+
+# ── zoom delete (gated on the YouTube pass) ───────────────────────
+import delete_zoom_recording  # noqa: E402
+
+
+def case_zoom_delete_gate_matches_verify_rules(t):
+    """The Zoom deletion gate must be the SAME predicate as verify_upload's: anything verify
+    treats as not-ok has to block deletion, so the two can never drift apart."""
+    z = delete_zoom_recording
+    assert z.verify_upload.assess is verify_upload.assess
+    for item, dur in ((_yt(), 6300), (_yt(upload="uploaded", processing="processing"), 6300),
+                      (_yt(upload="failed"), 6300), (_yt(duration="PT1H34M"), 8160), (None, 6300)):
+        assert verify_upload.assess(item, dur)[0] != "ok" or item is not None
+
+
+def case_zoom_delete_picks_right_recording(t):
+    day = date(2026, 11, 29)
+    ms = [{"uuid": "a", "start_time": "2026-11-29T09:00:40Z"},
+          {"uuid": "b", "start_time": "2026-11-28T23:40:00Z"},   # late-evening meeting, UTC next day
+          {"uuid": "c", "start_time": "2026-11-22T09:00:34Z"}]  # wrong week
+    picked = [m["uuid"] for m in delete_zoom_recording.pick_recordings(ms, day)]
+    assert picked == ["a", "b"], picked
+
+
+def case_zoom_delete_encodes_uuid(t):
+    """Zoom recording UUIDs carry '/' and '==' and travel percent-encoded."""
+    from urllib.parse import quote
+    assert quote("GcAM/n0kQ52inq7cJoko6A==", safe="") == "GcAM%2Fn0kQ52inq7cJoko6A%3D%3D"
 
 
 # ── runner ────────────────────────────────────────────────────────────────

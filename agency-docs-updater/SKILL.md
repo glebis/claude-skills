@@ -171,6 +171,23 @@ ${YOUTUBE_UPLOADER_DIR}/.venv/bin/python ${SKILLS_LOCAL_DIR}/agency-docs-updater
 
 Do NOT proceed to MDX or thumbnail steps with a VIDEO_ID that exited 1. If you re-cut after a pass, the files are in the Trash; Zoom cloud keeps the original.
 
+### Step 3aa: Delete the Zoom cloud recording (only after the verified pass)
+
+Once `verify_upload.py` exited **0** (or a later re-run of it did, after an exit 2), delete the cloud recording — it is the last copy we still control, so the script re-runs the same verification gate itself and refuses otherwise:
+
+```bash
+${YOUTUBE_UPLOADER_DIR}/.venv/bin/python ${SKILLS_LOCAL_DIR}/agency-docs-updater/scripts/delete_zoom_recording.py \
+  --video-id ${VIDEO_ID} --uploaded ${VAULT_DIR}/${VIDEO_NAME}.edited.mp4 --date ${DATE:0:4}-${DATE:4:2}-${DATE:6:2} --dry-run
+# then without --dry-run
+```
+
+- Gate: video present, not rejected/failed, `uploadStatus=processed` + `processingStatus=succeeded`, YouTube duration within 5 s of `--uploaded`. Anything else → exit 1, nothing deleted.
+- Credentials: `~/.zoom_credentials/credentials.json` (Server-to-Server app, has `cloud_recording:delete:meeting_recording:admin`). `oauth_token.json` belongs to a different app with read-only recording scopes — it always fails with `Invalid access token, does not contain scopes:[cloud_recording:delete:meeting_recording]`.
+- Several recordings around that date → the script prints them and exits 2; re-run with `--uuid`.
+- Exits: 0 deleted/would delete · 1 upload not verified · 2 recording not found/ambiguous · 3 Zoom API error.
+
+Never delete before the gate passes (e.g. while the upload is still `uploaded`, when processing can still fail). Skip this step only when the meeting was not recorded in Zoom at all.
+
 **Start Step 4 in parallel** — summary doesn't depend on YouTube URL.
 
 ### Step 3b: Lab-Style Thumbnail (REQUIRED)
