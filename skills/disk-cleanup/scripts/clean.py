@@ -167,7 +167,8 @@ def _run_command(t) -> int:
     before = _scope_size(t)
     try:
         subprocess.run(t["command"], capture_output=True, text=True, timeout=300)
-    except subprocess.SubprocessError:
+    except (subprocess.SubprocessError, OSError):
+        # OSError: the CLI isn't installed / not on PATH (e.g. npm under a bare SSH PATH) — skip this target
         return 0
     if not t.get("scope_path"):
         return 0  # unmeasurable (e.g. brew) — reported as 0, real freed is "unknown"
