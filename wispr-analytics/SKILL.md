@@ -200,7 +200,17 @@ The extraction script categorizes apps:
 
 ## Dictionary Management
 
-Manage Wispr Flow's dictionary for better recognition accuracy. The dictionary JSON is version-controlled in `~/ai_projects/claude-skills/wispr-analytics/data/dictionary.json`.
+Manage Wispr Flow's dictionary for better recognition accuracy. The dictionary is version-controlled in two private GitHub repos, kept in sync by `scripts/sync_dictionary.py` (read-only against the DB, safe while Wispr runs):
+
+- `glebis/wispr-config` (`~/ai_projects/wispr-config/dictionary.json`): full personal backup, including snippets.
+- `glebis/wispr-team-dictionary` (`~/ai_projects/wispr-team-dictionary/team.json`): filtered for sharing. Snippets, URLs, emails and phone/VAT-like numbers are always stripped; `is_shareable()` plus `wispr-config/team-exclude.txt` decide the rest. Teammates import it with `wispr_dictionary.py import --input team.json` (adds only, never overwrites).
+
+```bash
+python3 scripts/sync_dictionary.py --dry-run   # preview the team file
+python3 scripts/sync_dictionary.py             # export, commit and push both repos if entries changed
+```
+
+A plain `export` still writes a local scratch copy to `data/dictionary.json` (gitignored).
 
 ### Dictionary Script
 
@@ -309,7 +319,7 @@ When running analytics, also check for dictionary improvement opportunities:
 2. Compare `asrText` vs `formattedText` for patterns
 3. Look for Russian/English code-switching mishears
 4. Check for new technical terms the user started using
-5. Export updated dictionary and commit to git
+5. Run `scripts/sync_dictionary.py` to commit and push the private backup and the team file
 
 ## Notes
 
@@ -319,6 +329,6 @@ When running analytics, also check for dictionary improvement opportunities:
 - For multi-day periods, daily trend tables help visualize changes
 - Bilingual dictations are common; analysis should honor both Russian and English
 - The `asrText` field contains raw speech recognition before formatting -- useful for detecting speech patterns vs formatted output
-- Dictionary JSON is stored at `~/ai_projects/claude-skills/wispr-analytics/data/dictionary.json` for version control
+- Dictionary history lives in `glebis/wispr-config` (private, full) and `glebis/wispr-team-dictionary` (shareable). Sync with `scripts/sync_dictionary.py`; never commit `data/` in claude-skills (gitignored, personal)
 
 For user-authorized spoken controls, use `--voice-commands` and the explicit command grammar in the live-transcription reference. A separate model worker is required for semantic updates.

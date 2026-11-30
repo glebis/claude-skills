@@ -4,7 +4,8 @@ Wispr Flow Dictionary Manager.
 
 Manages dictionary entries (recognition terms and replacement rules)
 in the Wispr Flow SQLite database. Supports export/import via JSON
-for version control and cross-machine sync.
+for local backup and cross-machine sync (the export is gitignored:
+it contains personal snippets).
 
 IMPORTANT: Wispr Flow must be quit before any write operations.
 Read operations (export, list, suggest) are safe while running.
