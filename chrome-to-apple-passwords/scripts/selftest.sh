@@ -64,6 +64,7 @@ echo "$OUT" | grep -q 'SAFE TO WIPE once'                || fail "safety line"
 if command -v age >/dev/null; then
   age-keygen -o "$T/key.txt" 2>/dev/null
   python3 -I "$PW" backup --out "$T/b.age" --identity "$T/key.txt" | grep -q 'roundtrip OK' || fail "backup roundtrip"
+  python3 -I "$PW" backup --out "$T/b.age" --identity "$T/key.txt" 2>/dev/null && fail "backup overwrote an existing file"
 fi
 python3 -I "$PW" tagged | grep -q '2 rows' || fail "tagged"
 

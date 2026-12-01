@@ -25,7 +25,8 @@ Subcommands (run in order):
   tagged                     fallback without age: unpreserved.csv -> tagged.csv with "(chrome)" usernames
   status                     what is in the work dir, counts only
   cleanup                    move every file in the work dir to the Trash
-  leftovers [--trash]        list (or trash) other password exports still in ~/Downloads
+  leftovers --dir D [--trash]
+                             list (or trash) other password exports still in folder D
 """
 import argparse, csv, ctypes, hashlib, ipaddress, os, re, shutil, stat, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
@@ -35,6 +36,8 @@ os.umask(0o077)  # every file this script (or age, dig, trash under it) creates 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SKILL_DIR = os.path.dirname(HERE)
 WORK = os.environ.get("PWMIGRATE_DIR") or os.path.join(tempfile.gettempdir(), "chrome-to-apple-passwords")
+# Only the guard hooks use this, as a folder to protect. It never decides where files go:
+# the wizard and the CLI always take locations from the user.
 DOWNLOADS = os.path.expanduser(os.environ.get("PWMIGRATE_DOWNLOADS") or "~/Downloads")
 APPLE_HEADER = ["Title", "URL", "Username", "Password", "Notes", "OTPAuth"]
 CHROME_HEADER = ["name", "url", "username", "password", "note"]
@@ -355,6 +358,8 @@ def cmd_backup(a):
         recipient = subprocess.run(["age-keygen", "-y", os.path.expanduser(a.identity)],
                                    capture_output=True, text=True, check=True).stdout.strip()
     out = os.path.expanduser(a.out)
+    if os.path.exists(out):
+        sys.exit(f"{out} already exists; refusing to overwrite an earlier backup. Choose another --out.")
     subprocess.run(["age", "-r", recipient, "-o", out, p("unpreserved.csv")], check=True)
     os.chmod(out, 0o600)
     n = sum(1 for _ in read_rows(p("unpreserved.csv")))
@@ -533,6 +538,21 @@ def ask(prompt, choices=None, default=None):
         print(f"  answer one of: {', '.join(choices)}")
 
 
+def ask_path(prompt, kind):
+    """A location the user types. No default: the skill never picks folders for the user.
+    kind 'dir' must be an existing folder; kind 'file' needs an existing parent folder."""
+    while True:
+        s = input(prompt).strip()
+        if not s:
+            continue
+        path = os.path.abspath(os.path.expanduser(s))
+        if kind == "dir" and os.path.isdir(path):
+            return path
+        if kind == "file" and os.path.isdir(os.path.dirname(path)) and not os.path.isdir(path):
+            return path
+        print(f"  {'no such folder' if kind == 'dir' else 'its folder does not exist'}: {path}")
+
+
 def run_step(*argv):
     print(f"\n$ pwmigrate {' '.join(argv)}")
     r = subprocess.run([sys.executable, "-I", "-B", os.path.realpath(__file__), *argv])
@@ -541,12 +561,12 @@ def run_step(*argv):
                  f"files already in {WORK} are reused.")
 
 
-def wait_for_export(kind, label, since):
-    """Find the export the user just made in ~/Downloads, by header, never by reading rows."""
+def wait_for_export(folder, kind, label, since):
+    """Find the export the user just saved to `folder`, by header, never by reading rows."""
     while True:
-        input(f"  Press Enter once the {label} export is in Downloads… ")
+        input(f"  Press Enter once the {label} export is in {folder}… ")
         found = sorted(((os.path.getmtime(fp), fp) for fp in
-                        (os.path.join(DOWNLOADS, f) for f in os.listdir(DOWNLOADS) if f.lower().endswith(".csv"))
+                        (os.path.join(folder, f) for f in os.listdir(folder) if f.lower().endswith(".csv"))
                         if os.path.isfile(fp) and export_kind(fp) == kind), reverse=True)
         fresh = [fp for t, fp in found if t >= since]
         if fresh:
@@ -558,7 +578,7 @@ def wait_for_export(kind, label, since):
             if ask(f"  No new export. Use older '{os.path.basename(fp)}' from {when}? [y/N] ", ("y", "n"), "n") == "y":
                 return fp
         else:
-            print(f"  no {label} export in {DOWNLOADS} yet")
+            print(f"  no {label} export in {folder} yet")
 
 
 def tsv_rows(name):
@@ -581,21 +601,24 @@ def cmd_wizard(a):
     if not shutil.which("age"):
         print("  age is not installed: unpreserved entries can only be re-imported with a '(chrome)' tag.")
         print("  For an encrypted backup instead: brew install age, then rerun.")
+    print("\n  Which folder will you save the password exports to? It is checked for")
+    print("  exports in steps 2 and 5, and for forgotten ones in step 8.")
+    exports = ask_path("  Exports folder: ", "dir")
 
     step(2, "Export both sides")
     if os.path.exists(p("apple-before.csv")) and os.path.exists(p("chrome.csv")):
         print("  both exports already ingested, skipping")
     else:
-        print("  a) Passwords app → File → Export All Passwords… → save to Downloads")
+        print(f"  a) Passwords app → File → Export All Passwords… → save to {exports}")
         since = time.time()
         if ask("     Skip the Apple export? (then entries Apple already has are not filtered) [y/N] ",
                ("y", "n"), "n") == "n":
-            run_step("ingest", wait_for_export("apple", "Apple Passwords", since))
+            run_step("ingest", wait_for_export(exports, "apple", "Apple Passwords", since))
         b = ask("  b) Browser: " + ", ".join(f"[{k}] {v[0]}" for k, v in BROWSERS.items()) + " ",
                 tuple(BROWSERS), "1")
-        print(f"     {BROWSERS[b][1]} → save to Downloads")
+        print(f"     {BROWSERS[b][1]} → save to {exports}")
         since = time.time()
-        run_step("ingest", wait_for_export("chrome", BROWSERS[b][0], since))
+        run_step("ingest", wait_for_export(exports, "chrome", BROWSERS[b][0], since))
 
     step(3, "Filter")
     print("  Checking for dead sites sends every saved hostname (no usernames or passwords)")
@@ -629,8 +652,8 @@ def cmd_wizard(a):
     input("  Press Enter after the import finishes… ")
 
     step(5, "Check what arrived")
-    print("  Passwords app → File → Export All Passwords… → save to Downloads again")
-    run_step("ingest", wait_for_export("apple", "Apple Passwords (after import)", since))
+    print(f"  Passwords app → File → Export All Passwords… → save to {exports} again")
+    run_step("ingest", wait_for_export(exports, "apple", "Apple Passwords (after import)", since))
     run_step("reconcile")
     lost = sum(1 for _ in read_rows(p("unpreserved.csv")))
 
@@ -643,15 +666,17 @@ def cmd_wizard(a):
         c = ask("  [1] encrypted age backup  [2] re-import tagged '(chrome)'  [3] drop them  "
                 f"(default {opts[0]}) ", opts, opts[0])
         if c == "1":
-            key = os.path.expanduser(ask("  age identity file [~/.config/pwmigrate/age-key.txt]: ",
-                                         default="~/.config/pwmigrate/age-key.txt"))
+            key = ask_path("  age key file (an existing key, or where to create a new one): ", "file")
             if not os.path.exists(key):
                 if ask(f"  {key} does not exist. Create a new key there? [Y/n] ", ("y", "n"), "y") != "y":
                     sys.exit("no key; rerun the wizard when you have one")
-                os.makedirs(os.path.dirname(key), mode=0o700, exist_ok=True)
                 subprocess.run(["age-keygen", "-o", key], check=True, capture_output=True)
                 print(f"  new key: {key}  (keep a copy somewhere safe: without it the backup is unreadable)")
-            out = os.path.expanduser(f"~/Documents/chrome-unpreserved-{time.strftime('%Y%m%d')}.csv.age")
+            folder = ask_path("  Folder for the encrypted backup: ", "dir")
+            base = os.path.join(folder, f"chrome-unpreserved-{time.strftime('%Y%m%d')}")
+            out, n = f"{base}.csv.age", 2
+            while os.path.exists(out):  # never overwrite an earlier backup
+                out, n = f"{base}-{n}.csv.age", n + 1
             run_step("backup", "--out", out, "--identity", key)
             print(f"  decrypt later with: age -d -i {key} {out}")
         elif c == "2":
@@ -671,11 +696,11 @@ def cmd_wizard(a):
     step(8, "Clean up")
     if ask(f"  Move the work dir ({WORK}) to the Trash? [Y/n] ", ("y", "n"), "y") == "y":
         run_step("cleanup")
-    run_step("leftovers")
-    left = [f for f in os.listdir(DOWNLOADS) if f.lower().endswith(".csv")
-            and export_kind(os.path.join(DOWNLOADS, f))]
+    run_step("leftovers", "--dir", exports)
+    left = [f for f in os.listdir(exports) if f.lower().endswith(".csv")
+            and export_kind(os.path.join(exports, f))]
     if left and ask("  Move these exports to the Trash too? [Y/n] ", ("y", "n"), "y") == "y":
-        run_step("leftovers", "--trash")
+        run_step("leftovers", "--dir", exports, "--trash")
     print("\nDone. Empty the Trash yourself: files there are still readable.")
     print("Passwords app → Security lists compromised and reused passwords worth changing.")
 
@@ -696,7 +721,7 @@ def build_parser():
     sp.add_parser("status").set_defaults(fn=cmd_status)
     sp.add_parser("cleanup").set_defaults(fn=cmd_cleanup)
     g = sp.add_parser("leftovers"); g.add_argument("--trash", action="store_true")
-    g.add_argument("--dir", default="~/Downloads"); g.set_defaults(fn=cmd_leftovers)
+    g.add_argument("--dir", required=True); g.set_defaults(fn=cmd_leftovers)
     return ap
 
 
