@@ -70,4 +70,51 @@ python3 -I "$PW" tagged | grep -q '2 rows' || fail "tagged"
 printf 'name,url,username,password,note\n' > "$T/dl/Chrome Passwords 2.csv"
 python3 -I "$PW" leftovers --dir "$T/dl" | grep -q 'Chrome Passwords 2.csv' || fail "leftovers"
 
+# ---------- sandbox ----------
+python3 -I "$PW" init | grep -q 'sandbox     on' || fail "sandbox not active"
+[ "$(stat -f %Lp "$PWMIGRATE_DIR/report.tsv")" = 600 ] || fail "report.tsv not owner-only"
+
+# ---------- guard hooks ----------
+export PWMIGRATE_DOWNLOADS="$T/dl"
+G="$HERE/guard.py"
+SECRET="hunter2-synthetic"
+printf 'Title,URL,Username,Password,Notes,OTPAuth\nx,https://leak.example,bob,%s,,\n' "$SECRET" > "$PWMIGRATE_DIR/extra.csv"
+ev() { python3 -I -c 'import json,sys; print(json.dumps({"tool_name": sys.argv[1], "tool_input": json.loads(sys.argv[2]), "cwd": "/"}))' "$1" "$2"; }
+pre() { ev "$1" "$2" | python3 -I "$G" pre; }
+denied()  { pre "$1" "$2" | grep -q '"deny"' || fail "not denied: $1 $2"; }
+allowed() { ! pre "$1" "$2" | grep -q '"deny"' || fail "denied: $1 $2"; }
+js() { python3 -I -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
+
+denied  Read "{\"file_path\": $(js "$PWMIGRATE_DIR/import.csv")}"
+allowed Read "{\"file_path\": $(js "$PWMIGRATE_DIR/report.tsv")}"
+denied  Read "{\"file_path\": $(js "$T/dl/Chrome Passwords 2.csv")}"
+if [ -f "$T/key.txt" ]; then denied Read "{\"file_path\": $(js "$T/key.txt")}"; fi
+denied  Grep "{\"pattern\": \"x\", \"path\": $(js "$T")}"
+denied  Write "{\"file_path\": \"/tmp/notes.md\", \"content\": \"pw is $SECRET\"}"
+denied  Bash "{\"command\": $(js "cat $PWMIGRATE_DIR/import.csv")}"
+denied  Bash "{\"command\": $(js "python3 -I $PW status | cat")}"
+denied  Bash "{\"command\": $(js "PWMIGRATE_SANDBOX=off python3 -I $PW filter")}"
+denied  Bash "{\"command\": $(js "python3 -I $PW wizard")}"
+denied  Bash "{\"command\": $(js "echo $SECRET")}"
+allowed Bash "{\"command\": $(js "python3 -I $PW status")}"
+
+# any other command is denied with the exact redacted form to run; that form is then allowed
+reissue() { pre Bash "{\"command\": $(js "$1")}" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["hookSpecificOutput"]["permissionDecisionReason"].split("instead:\n",1)[1])'; }
+WRAPPED="$(reissue "printf 'hunter2-%s\n' synthetic")"
+allowed Bash "{\"command\": $(js "$WRAPPED")}"
+OUT="$(bash -c "$WRAPPED")"
+[ "$OUT" = "[REDACTED]" ] || fail "redaction: got '$OUT'"
+bash -c "$(reissue false)" && fail "exit code lost by wrapper"
+denied Bash "{\"command\": $(js "${WRAPPED/printf/cat $PWMIGRATE_DIR/import.csv; printf}")}"
+ESCAPE="$(reissue "true")"; ESCAPE="${ESCAPE/true/true
+\} ; echo $SECRET ; \{ true}"
+denied Bash "{\"command\": $(js "$ESCAPE")}"
+
+# tripwire: stop the session, name the host, never echo the value
+POST="$(python3 -I -c 'import json,sys; print(json.dumps({"tool_name":"mcp__x__y","tool_response":{"content":[{"text":"a "+sys.argv[1]+" b"}]}}))' "$SECRET" | python3 -I "$G" post)"
+echo "$POST" | grep -q '"continue": false' || fail "tripwire did not stop"
+echo "$POST" | grep -q 'leak.example'     || fail "tripwire host"
+echo "$POST" | grep -q "$SECRET"          && fail "tripwire echoed the password"
+[ -z "$(echo '{"tool_name":"Bash","tool_response":{"stdout":"fine"}}' | python3 -I "$G" post)" ] || fail "tripwire false positive"
+
 echo "selftest OK"
