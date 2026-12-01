@@ -4,7 +4,15 @@
 Never prints passwords. Every report shows status, reason, host, username only.
 All plaintext lives in one owner-only work directory (default: $TMPDIR/chrome-to-apple-passwords).
 
+Recommended: run `wizard` in your own terminal. It walks the whole migration with prompts,
+and no agent sees any of it.
+
+Every subcommand re-executes itself under macOS sandbox-exec: no network (except DNS on port 53
+for `filter --dns`), no reads in your home folder outside the files it needs, writes only to the
+work dir and the paths you name. It refuses to run unsandboxed unless PWMIGRATE_SANDBOX=off.
+
 Subcommands (run in order):
+  wizard                     interactive end-to-end run (terminal only, never through an agent)
   init                       create the work dir, check tools
   ingest FILE                move an export into the work dir; detects Chrome vs Apple format
                              (Apple export before import -> apple-before.csv, after import -> apple-after.csv)
@@ -19,11 +27,15 @@ Subcommands (run in order):
   cleanup                    move every file in the work dir to the Trash
   leftovers [--trash]        list (or trash) other password exports still in ~/Downloads
 """
-import argparse, csv, hashlib, ipaddress, os, re, shutil, subprocess, sys, tempfile
+import argparse, csv, ctypes, hashlib, ipaddress, os, re, shutil, stat, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
+os.umask(0o077)  # every file this script (or age, dig, trash under it) creates is owner-only
+HERE = os.path.dirname(os.path.realpath(__file__))
+SKILL_DIR = os.path.dirname(HERE)
 WORK = os.environ.get("PWMIGRATE_DIR") or os.path.join(tempfile.gettempdir(), "chrome-to-apple-passwords")
+DOWNLOADS = os.path.expanduser(os.environ.get("PWMIGRATE_DOWNLOADS") or "~/Downloads")
 APPLE_HEADER = ["Title", "URL", "Username", "Password", "Notes", "OTPAuth"]
 CHROME_HEADER = ["name", "url", "username", "password", "note"]
 LAN_NETS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")]
@@ -102,6 +114,28 @@ def write_tsv(path, header, rows):
         w.writerows(rows)
 
 
+def is_password_export(path):
+    try:
+        hdr = [h.strip().lower() for h in header_of(path)]
+    except Exception:
+        return False
+    return hdr[:5] == CHROME_HEADER or hdr[:4] == [h.lower() for h in APPLE_HEADER[:4]]
+
+
+def ensure_workdir(create=True):
+    """Work dir must be a real directory (no symlink), owned by us, mode 700."""
+    if create:
+        os.makedirs(WORK, mode=0o700, exist_ok=True)
+    if not os.path.lexists(WORK):
+        return
+    st = os.lstat(WORK)
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+        sys.exit(f"refusing: {WORK} is a symlink or not a directory")
+    if st.st_uid != os.getuid():
+        sys.exit(f"refusing: {WORK} is not owned by you")
+    os.chmod(WORK, 0o700)
+
+
 def need(path, hint):
     if not os.path.exists(path):
         sys.exit(f"missing {os.path.basename(path)}: {hint}")
@@ -168,16 +202,15 @@ def dns_state(host):
 # ---------- commands ----------
 
 def cmd_init(a):
-    os.makedirs(WORK, exist_ok=True)
-    os.chmod(WORK, 0o700)
+    ensure_workdir()
     print("workdir:", WORK)
+    print("sandbox    ", "on" if in_sandbox() else "OFF")
     for tool in ("dig", "age", "age-keygen", "trash"):
         print(f"{tool:11}", "ok" if shutil.which(tool) else "missing")
 
 
 def cmd_ingest(a):
-    os.makedirs(WORK, exist_ok=True)
-    os.chmod(WORK, 0o700)
+    ensure_workdir()
     hdr = [h.strip().lower() for h in header_of(a.file)]
     if hdr[:5] == CHROME_HEADER:
         dest = "chrome.csv"
@@ -379,13 +412,7 @@ def cmd_leftovers(a):
     found = []
     for f in sorted(os.listdir(d)):
         fp = os.path.join(d, f)
-        if not f.lower().endswith(".csv") or not os.path.isfile(fp):
-            continue
-        try:
-            hdr = [h.strip().lower() for h in header_of(fp)]
-        except Exception:
-            continue
-        if hdr[:5] == CHROME_HEADER or hdr[:4] == [h.lower() for h in APPLE_HEADER[:4]]:
+        if f.lower().endswith(".csv") and os.path.isfile(fp) and is_password_export(fp):
             found.append(fp)
     if not found:
         print(f"no password exports left in {d}")
@@ -403,20 +430,282 @@ def cmd_leftovers(a):
         print(f"moved {len(found)} files to the Trash")
 
 
-ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-sp = ap.add_subparsers(dest="cmd", required=True)
-sp.add_parser("init").set_defaults(fn=cmd_init)
-g = sp.add_parser("ingest"); g.add_argument("file"); g.set_defaults(fn=cmd_ingest)
-g = sp.add_parser("filter"); g.add_argument("--dns", action="store_true")
-g.add_argument("--resolver", default="1.1.1.1", help='DNS server IP, or "system"')
-g.add_argument("--keep-hosts"); g.add_argument("--drop-hosts"); g.set_defaults(fn=cmd_filter)
-sp.add_parser("reconcile").set_defaults(fn=cmd_reconcile)
-g = sp.add_parser("backup"); g.add_argument("--out", required=True)
-g.add_argument("--identity"); g.add_argument("--recipient"); g.set_defaults(fn=cmd_backup)
-sp.add_parser("tagged").set_defaults(fn=cmd_tagged)
-sp.add_parser("status").set_defaults(fn=cmd_status)
-sp.add_parser("cleanup").set_defaults(fn=cmd_cleanup)
-g = sp.add_parser("leftovers"); g.add_argument("--trash", action="store_true")
-g.add_argument("--dir", default="~/Downloads"); g.set_defaults(fn=cmd_leftovers)
-args = ap.parse_args()
-args.fn(args)
+# ---------- sandbox ----------
+
+def in_sandbox():
+    try:
+        return ctypes.CDLL(None).sandbox_check(os.getpid(), None, 0) == 1
+    except Exception:
+        return False
+
+
+def _q(path):
+    path = os.path.realpath(os.path.expanduser(path))
+    return '"' + path.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def sandbox_profile(a):
+    """SBPL profile for one subcommand. Later rules override earlier ones."""
+    home = os.path.expanduser("~")
+    tmp = tempfile.gettempdir()
+    read_write = {WORK, tmp}
+    read_only = {SKILL_DIR, sys.base_prefix, sys.prefix}
+    execs = {"/usr/bin", "/bin", "/usr/sbin", "/Library/Developer", sys.base_prefix}
+    for tool in ("age", "age-keygen"):
+        if shutil.which(tool):
+            execs.add(os.path.dirname(os.path.realpath(shutil.which(tool))))
+    if a.cmd == "ingest":
+        read_write.add(os.path.dirname(os.path.abspath(a.file)))
+    if a.cmd == "filter":
+        read_only |= {f for f in (a.keep_hosts, a.drop_hosts) if f}
+    if a.cmd == "backup":
+        read_write.add(os.path.dirname(os.path.abspath(os.path.expanduser(a.out))))
+        if a.identity:
+            read_only.add(a.identity)
+    if a.cmd == "leftovers":
+        (read_write if a.trash else read_only).add(a.dir)
+    if a.cmd in ("cleanup", "leftovers"):
+        read_write.add(os.path.join(home, ".Trash"))
+
+    rules = [
+        "(version 1)", "(allow default)",
+        f"(deny file-read* (subpath {_q(home)}))",
+        "(deny file-write* (subpath \"/\"))",
+        '(allow file-write* (subpath "/dev"))',
+        "(deny process-exec*)",
+        "(deny network*)",
+    ]
+    rules += [f"(allow file-read* (subpath {_q(x)}))" for x in read_only | read_write]
+    rules += [f"(allow file-write* (subpath {_q(x)}))" for x in read_write]
+    rules += [f"(allow process-exec* (subpath {_q(x)}))" for x in execs]
+    if a.cmd == "filter" and a.dns:
+        # DNS only: queries go out to port 53; dig also needs a local socket to hear the reply
+        rules += ['(allow network-outbound (remote udp "*:53") (remote tcp "*:53"))',
+                  '(allow network-bind (local udp "*:*") (local tcp "*:*"))',
+                  '(allow network-inbound (local udp "*:*"))',
+                  '(allow network-outbound (literal "/private/var/run/mDNSResponder"))']
+    return "\n".join(rules)
+
+
+def enter_sandbox(a, argv):
+    if a.cmd == "wizard" or in_sandbox():
+        return  # the wizard runs every data step as a sandboxed child
+    if os.environ.get("PWMIGRATE_SANDBOX") == "off":
+        print("WARNING: PWMIGRATE_SANDBOX=off, running without the sandbox", file=sys.stderr)
+        return
+    sb = shutil.which("sandbox-exec")
+    if not sb:
+        sys.exit("sandbox-exec not found. Set PWMIGRATE_SANDBOX=off to run without the sandbox.")
+    os.execv(sb, [sb, "-p", sandbox_profile(a), sys.executable, "-I", "-B",
+                  os.path.realpath(__file__), *argv])
+
+
+# ---------- wizard (non-agentic, deterministic) ----------
+
+BROWSERS = {
+    "1": ("Chrome / Chrome Beta", "chrome://password-manager/settings → Export passwords"),
+    "2": ("Arc", "Settings → Passwords → Export"),
+    "3": ("Brave", "brave://password-manager/settings → Export passwords"),
+    "4": ("Edge", "edge://wallet/passwords → Settings → Export passwords"),
+    "5": ("Vivaldi", "vivaldi://password-manager/settings → Export passwords"),
+}
+
+
+def export_kind(path):
+    try:
+        hdr = [h.strip().lower() for h in header_of(path)]
+    except Exception:
+        return None
+    if hdr[:5] == CHROME_HEADER:
+        return "chrome"
+    if hdr[:4] == [h.lower() for h in APPLE_HEADER[:4]]:
+        return "apple"
+    return None
+
+
+def ask(prompt, choices=None, default=None):
+    while True:
+        s = input(prompt).strip()
+        if not s and default is not None:
+            return default
+        if choices is None or s.lower() in choices:
+            return s.lower() if choices else s
+        print(f"  answer one of: {', '.join(choices)}")
+
+
+def run_step(*argv):
+    print(f"\n$ pwmigrate {' '.join(argv)}")
+    r = subprocess.run([sys.executable, "-I", "-B", os.path.realpath(__file__), *argv])
+    if r.returncode:
+        sys.exit(f"\nstep '{argv[0]}' failed (exit {r.returncode}). Fix it and rerun the wizard; "
+                 f"files already in {WORK} are reused.")
+
+
+def wait_for_export(kind, label, since):
+    """Find the export the user just made in ~/Downloads, by header, never by reading rows."""
+    while True:
+        input(f"  Press Enter once the {label} export is in Downloads… ")
+        found = sorted(((os.path.getmtime(fp), fp) for fp in
+                        (os.path.join(DOWNLOADS, f) for f in os.listdir(DOWNLOADS) if f.lower().endswith(".csv"))
+                        if os.path.isfile(fp) and export_kind(fp) == kind), reverse=True)
+        fresh = [fp for t, fp in found if t >= since]
+        if fresh:
+            print(f"  found: {os.path.basename(fresh[0])}")
+            return fresh[0]
+        if found:
+            t, fp = found[0]
+            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
+            if ask(f"  No new export. Use older '{os.path.basename(fp)}' from {when}? [y/N] ", ("y", "n"), "n") == "y":
+                return fp
+        else:
+            print(f"  no {label} export in {DOWNLOADS} yet")
+
+
+def tsv_rows(name):
+    with open(p(name), newline="") as f:
+        return list(csv.DictReader(f, delimiter="\t"))
+
+
+def step(n, title):
+    print(f"\n━━ {n}/8 {title} " + "━" * max(0, 50 - len(title)))
+
+
+def cmd_wizard(a):
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        sys.exit("wizard is interactive: run it yourself in a terminal, not through an agent or a pipe")
+    print("Chrome → Apple Passwords. Passwords are never shown; every data step runs sandboxed.")
+    print("Ctrl-C stops at any point; rerunning reuses what is already done.")
+
+    step(1, "Preflight")
+    run_step("init")
+    if not shutil.which("age"):
+        print("  age is not installed: unpreserved entries can only be re-imported with a '(chrome)' tag.")
+        print("  For an encrypted backup instead: brew install age, then rerun.")
+
+    step(2, "Export both sides")
+    if os.path.exists(p("apple-before.csv")) and os.path.exists(p("chrome.csv")):
+        print("  both exports already ingested, skipping")
+    else:
+        print("  a) Passwords app → File → Export All Passwords… → save to Downloads")
+        since = time.time()
+        if ask("     Skip the Apple export? (then entries Apple already has are not filtered) [y/N] ",
+               ("y", "n"), "n") == "n":
+            run_step("ingest", wait_for_export("apple", "Apple Passwords", since))
+        b = ask("  b) Browser: " + ", ".join(f"[{k}] {v[0]}" for k, v in BROWSERS.items()) + " ",
+                tuple(BROWSERS), "1")
+        print(f"     {BROWSERS[b][1]} → save to Downloads")
+        since = time.time()
+        run_step("ingest", wait_for_export("chrome", BROWSERS[b][0], since))
+
+    step(3, "Filter")
+    print("  Checking for dead sites sends every saved hostname (no usernames or passwords)")
+    print("  to a DNS resolver, which reveals which sites you have accounts on.")
+    d = ask("  [1] Cloudflare 1.1.1.1  [2] this Mac's resolver  [3] no DNS check  (default 1) ",
+            ("1", "2", "3"), "1")
+    dns = {"1": ["--dns"], "2": ["--dns", "--resolver", "system"], "3": []}[d]
+    keep_file = p("keep-hosts.txt")
+    extra = ["--keep-hosts", keep_file] if os.path.exists(keep_file) else []
+    run_step("filter", *dns, *extra)
+    unusual = [r for r in tsv_rows("report.tsv")
+               if r["reason"] in ("single-label", "public-ip", "dns-dead", "local")]
+    if unusual:
+        print("\n  Dropped, but maybe still in use (e.g. a NAS or an old server):")
+        for r in unusual:
+            print(f"    {r['reason']:13} {r['host']:40} {r['username'] or '-'}")
+        keep = ask("  Hosts to keep anyway, space-separated (Enter for none): ", default="")
+        if keep:
+            with open(keep_file, "a") as f:
+                f.write("\n".join(keep.lower().split()) + "\n")
+            run_step("filter", *dns, "--keep-hosts", keep_file)
+
+    step(4, "Import into Apple Passwords")
+    print("  Passwords app → File → Import Passwords… → press ⌘⇧G and paste:")
+    print(f"    {p('import.csv')}")
+    if shutil.which("pbcopy"):
+        subprocess.run(["pbcopy"], input=p("import.csv").encode())
+        print("  (path copied to the clipboard)")
+    print("  Ignore Apple's list of skipped items: step 5 checks every entry.")
+    since = time.time()
+    input("  Press Enter after the import finishes… ")
+
+    step(5, "Check what arrived")
+    print("  Passwords app → File → Export All Passwords… → save to Downloads again")
+    run_step("ingest", wait_for_export("apple", "Apple Passwords (after import)", since))
+    run_step("reconcile")
+    lost = sum(1 for _ in read_rows(p("unpreserved.csv")))
+
+    step(6, "Keep what Apple skipped")
+    if not lost:
+        print("  nothing to keep: every imported entry is in Apple Passwords")
+    else:
+        print(f"  {lost} entries are not in Apple Passwords in their browser version.")
+        opts = ("1", "2", "3") if shutil.which("age") else ("2", "3")
+        c = ask("  [1] encrypted age backup  [2] re-import tagged '(chrome)'  [3] drop them  "
+                f"(default {opts[0]}) ", opts, opts[0])
+        if c == "1":
+            key = os.path.expanduser(ask("  age identity file [~/.config/pwmigrate/age-key.txt]: ",
+                                         default="~/.config/pwmigrate/age-key.txt"))
+            if not os.path.exists(key):
+                if ask(f"  {key} does not exist. Create a new key there? [Y/n] ", ("y", "n"), "y") != "y":
+                    sys.exit("no key; rerun the wizard when you have one")
+                os.makedirs(os.path.dirname(key), mode=0o700, exist_ok=True)
+                subprocess.run(["age-keygen", "-o", key], check=True, capture_output=True)
+                print(f"  new key: {key}  (keep a copy somewhere safe: without it the backup is unreadable)")
+            out = os.path.expanduser(f"~/Documents/chrome-unpreserved-{time.strftime('%Y%m%d')}.csv.age")
+            run_step("backup", "--out", out, "--identity", key)
+            print(f"  decrypt later with: age -d -i {key} {out}")
+        elif c == "2":
+            run_step("tagged")
+            print(f"  Import {p('tagged.csv')} the same way as in step 4, then search '(chrome)'")
+            print("  in Passwords, test each login and delete the version that doesn't work.")
+            input("  Press Enter when the tagged import is done… ")
+        elif ask(f"  Type DROP to confirm the Apple versions of these {lost} are the current ones: ") != "DROP":
+            sys.exit("not confirmed; rerun the wizard to choose again")
+
+    step(7, "Wipe the browser")
+    print("  Only now is it safe. With browser sync on, deleting Google Password Manager data")
+    print("  also clears it from the Google account on other devices (Android etc.).")
+    print("  Browser password settings → Delete all data.")
+    ask("  Press Enter when done (or after deciding to keep them): ", default="")
+
+    step(8, "Clean up")
+    if ask(f"  Move the work dir ({WORK}) to the Trash? [Y/n] ", ("y", "n"), "y") == "y":
+        run_step("cleanup")
+    run_step("leftovers")
+    left = [f for f in os.listdir(DOWNLOADS) if f.lower().endswith(".csv")
+            and export_kind(os.path.join(DOWNLOADS, f))]
+    if left and ask("  Move these exports to the Trash too? [Y/n] ", ("y", "n"), "y") == "y":
+        run_step("leftovers", "--trash")
+    print("\nDone. Empty the Trash yourself: files there are still readable.")
+    print("Passwords app → Security lists compromised and reused passwords worth changing.")
+
+
+def build_parser():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    sp.add_parser("wizard").set_defaults(fn=cmd_wizard)
+    sp.add_parser("init").set_defaults(fn=cmd_init)
+    g = sp.add_parser("ingest"); g.add_argument("file"); g.set_defaults(fn=cmd_ingest)
+    g = sp.add_parser("filter"); g.add_argument("--dns", action="store_true")
+    g.add_argument("--resolver", default="1.1.1.1", help='DNS server IP, or "system"')
+    g.add_argument("--keep-hosts"); g.add_argument("--drop-hosts"); g.set_defaults(fn=cmd_filter)
+    sp.add_parser("reconcile").set_defaults(fn=cmd_reconcile)
+    g = sp.add_parser("backup"); g.add_argument("--out", required=True)
+    g.add_argument("--identity"); g.add_argument("--recipient"); g.set_defaults(fn=cmd_backup)
+    sp.add_parser("tagged").set_defaults(fn=cmd_tagged)
+    sp.add_parser("status").set_defaults(fn=cmd_status)
+    sp.add_parser("cleanup").set_defaults(fn=cmd_cleanup)
+    g = sp.add_parser("leftovers"); g.add_argument("--trash", action="store_true")
+    g.add_argument("--dir", default="~/Downloads"); g.set_defaults(fn=cmd_leftovers)
+    return ap
+
+
+if __name__ == "__main__":
+    argv = sys.argv[1:]
+    args = build_parser().parse_args(argv)
+    enter_sandbox(args, argv)
+    ensure_workdir(create=False)
+    try:
+        args.fn(args)
+    except KeyboardInterrupt:
+        sys.exit("\nstopped. Rerun to continue; files in the work dir are kept.")
