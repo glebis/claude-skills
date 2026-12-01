@@ -671,6 +671,7 @@ def cmd_keygen(a) -> None:
             backend, why = "keychain", "age-plugin-se not installed"
         info(f"Key store: {backend} · {why}")
     if a.export:
+        require_terminal("`keygen --export` (it prints a private key)")
         if not a.name or a.name == cfg.get("name"):
             die("--export makes a key for ANOTHER machine (CI): give it its own --name")
         backend = "file"   # generated in memory only; nothing is stored
@@ -927,11 +928,106 @@ def _decrypt_env(mesh: Path, f: Path, env: dict) -> dict[str, str]:
     return out
 
 
+# ───────────────────────────── leak guard ─────────────────────────────
+# When `run` isn't writing to a terminal (an agent, a pipe, a log), every injected value is replaced by
+# [REDACTED] in the child's stdout and stderr, and salted hashes of the values are recorded so the skill's
+# PostToolUse hook can spot a value that reached an agent some other way. Plaintext is never stored.
+
+REDACTED = b"[REDACTED]"
+LEAKGUARD_MIN = 8   # shorter values are only redacted when their name looks secret (see _sensitive)
+
+
+def _sensitive(values: dict[str, str]) -> dict[str, str]:
+    """Values worth redacting: long ones, or shorter ones under a secret-looking name.
+    `APP_MODE=test` stays readable; `DB_PASSWORD=hunter2` doesn't."""
+    return {k: v for k, v in values.items()
+            if len(v) >= LEAKGUARD_MIN or (len(v) >= 4 and NAME_HINT.search(k) and not PLACEHOLDER.match(v))}
+
+
+def interactive() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty() and sys.stderr.isatty()
+
+
+def require_terminal(what: str) -> None:
+    """Refuse commands that put plaintext on screen unless a person is at a terminal (not an agent)."""
+    if not interactive():
+        die(f"{what} only runs in an interactive terminal: it would show secret material to whatever "
+            "reads this output. Run it yourself in a terminal.")
+
+
+def leakguard_path() -> Path:
+    return config_dir() / "leakguard.json"
+
+
+def record_fingerprints(values: dict[str, str]) -> None:
+    """Remember salted SHA-256 hashes (never values) of injected secrets for the hooks.
+    full:   {length: {hash(value): VAR_NAME}}
+    prefix: {hash(first 8 bytes): [lengths]}  lets the hook test one hash per position, not one per length."""
+    import hashlib
+    import secrets as _secrets
+    p = leakguard_path()
+    data = load_json(p, {})
+    salt = data.get("salt") or _secrets.token_hex(16)
+    s = bytes.fromhex(salt)
+    full: dict[str, dict[str, str]] = data.get("full", {})
+    prefix: dict[str, list[int]] = data.get("prefix", {})
+    for name, v in values.items():
+        b = v.encode("utf-8")
+        full.setdefault(str(len(b)), {})[hashlib.sha256(s + b).hexdigest()] = name
+        if len(b) >= LEAKGUARD_MIN:
+            lens = prefix.setdefault(hashlib.sha256(s + b[:LEAKGUARD_MIN]).hexdigest(), [])
+            if len(b) not in lens:
+                lens.append(len(b))
+    write_private(p, json.dumps({"salt": salt, "full": full, "prefix": prefix}))
+
+
+def _pump(src, dst, rx: "re.Pattern[bytes] | None", longest: int) -> None:
+    """Copy src to dst, replacing matches of rx. Holds back longest-1 bytes so a value split across
+    two reads is still caught; a match that starts before the cut is always complete in the buffer."""
+    buf = b""
+    while True:
+        chunk = src.read1(65536) if hasattr(src, "read1") else src.read(65536)
+        buf += chunk
+        cut = len(buf) if not chunk else len(buf) - (longest - 1)
+        if cut > 0:
+            out, pos = [], 0
+            if rx is not None:
+                for m in rx.finditer(buf):
+                    if m.start() >= cut:
+                        break
+                    out += [buf[pos:m.start()], REDACTED]
+                    pos = m.end()
+            end = max(cut, pos)
+            out.append(buf[pos:end])
+            dst.write(b"".join(out))
+            dst.flush()
+            buf = buf[end:]
+        if not chunk:
+            return
+
+
+def run_redacted(cmd: list[str], env: dict, secret_values: dict[str, str]) -> int:
+    import threading
+    vals = sorted({v.encode("utf-8") for v in secret_values.values()}, key=len, reverse=True)
+    rx = re.compile(b"|".join(re.escape(v) for v in vals)) if vals else None
+    longest = max((len(v) for v in vals), default=1)
+    proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    threads = [threading.Thread(target=_pump, args=(proc.stdout, sys.stdout.buffer, rx, longest)),
+               threading.Thread(target=_pump, args=(proc.stderr, sys.stderr.buffer, rx, longest))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return proc.wait()
+
+
 def cmd_run(a) -> None:
     mesh = find_mesh()
     if not a.cmd:
         die("usage: sopsmesh run --secrets secrets/app.env -- <command> [args]")
     cmd = a.cmd[1:] if a.cmd[0] == "--" else a.cmd
+    if a.raw and not sys.stdin.isatty():
+        die("--raw (unredacted output) only works from an interactive terminal")
     env = sops_env(load_local())
     values: dict[str, str] = {}
     for s in a.secrets or [str(p.relative_to(mesh)) for p in secret_files(mesh)]:
@@ -940,8 +1036,12 @@ def cmd_run(a) -> None:
         keep = {k.strip().upper() for k in a.only.split(",")}
         values = {k: v for k, v in values.items() if k in keep}
     info(f"sopsmesh: injecting {len(values)} variable(s) into one process: {', '.join(sorted(values))}")
-    r = subprocess.run(cmd, env={**child_env(os.environ.copy()), **values})
-    sys.exit(r.returncode)
+    child = {**child_env(os.environ.copy()), **values}
+    if a.raw or interactive():
+        sys.exit(subprocess.run(cmd, env=child).returncode)
+    secret = _sensitive(values)
+    record_fingerprints(secret)
+    sys.exit(run_redacted(cmd, child, secret))
 
 
 def cmd_encrypt(a) -> None:
@@ -969,6 +1069,7 @@ def cmd_encrypt(a) -> None:
 
 
 def cmd_edit(a) -> None:
+    require_terminal("`sopsmesh edit`")   # EDITOR=cat would print the decrypted file to an agent
     mesh = find_mesh()
     f = _resolve_secret(mesh, a.file)
     sys.exit(subprocess.run([need("sops"), "edit", str(f)], cwd=mesh, env=sops_env(load_local())).returncode)
@@ -1181,6 +1282,8 @@ def main() -> None:
     s = sub.add_parser("run", help="run a command with secrets as env vars (the agent-safe way)")
     s.add_argument("--secrets", action="append", help="secret file (repeatable; default: all)")
     s.add_argument("--only", help="comma-separated variable names to pass")
+    s.add_argument("--raw", action="store_true",
+                   help="don't redact the child's output when it isn't a terminal (interactive terminal only)")
     s.add_argument("cmd", nargs=argparse.REMAINDER)
     s.set_defaults(fn=cmd_run)
     s = sub.add_parser("encrypt", help="encrypt a plaintext file into secrets/")
