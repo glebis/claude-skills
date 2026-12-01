@@ -49,8 +49,14 @@ class Machine:
         self.env["APPDATA" if IS_WIN else "XDG_CONFIG_HOME"] = str(self.cfg)
 
     def sm(self, *args: str, cwd: Path, inp: str | None = None) -> subprocess.CompletedProcess:
+        # stdin is never a terminal here, just like an agent's tool call
         return subprocess.run([sys.executable, str(TOOL), *args], cwd=cwd, env=self.env,
-                              capture_output=True, text=True, input=inp, timeout=120)
+                              capture_output=True, text=True, input=inp if inp is not None else "",
+                              timeout=120)
+
+    def guard(self, mode: str, event: dict) -> str:
+        return subprocess.run([sys.executable, str(HERE / "guard.py"), mode], env=self.env,
+                              input=json.dumps(event), capture_output=True, text=True, timeout=60).stdout
 
 
 PROBE = ("import os;print('CHILD', 'DB_PASSWORD=' + ('SET' if os.environ.get('DB_PASSWORD') else 'unset'),"
@@ -99,7 +105,8 @@ def main() -> int:
         r = admin.sm("keygen", "--backend", "file", "--name", "admin", cwd=mesh)
         check(r.returncode == 0 and "admin" in r.stdout, "admin keygen (file), auto-approved", r.stderr[-200:])
         plain = root / "plain.env"
-        plain.write_text(f"DB_PASSWORD={secrets.token_urlsafe(18)}\nAPP_MODE=test\n", encoding="utf-8")
+        dbpw = secrets.token_urlsafe(18)
+        plain.write_text(f"DB_PASSWORD={dbpw}\nAPP_MODE=test\n", encoding="utf-8")
         r = admin.sm("encrypt", str(plain), "--name", "app.env", cwd=mesh)
         plain.unlink()
         enc = mesh / "secrets" / "app.env"
@@ -110,6 +117,56 @@ def main() -> int:
         check("DB_PASSWORD=SET" in out and "SOPS_AGE=none" in out, "child gets secret, no SOPS_AGE_* vars", out)
         r = admin.sm("key", cwd=mesh)
         check(r.returncode != 0 and not r.stdout.strip(), "`key` refuses a non-sops caller")
+
+        print("\nLeak guard (output not a terminal, as for an agent)")
+        def run(*child: str) -> subprocess.CompletedProcess:
+            return admin.sm("run", "--secrets", "secrets/app.env", "--", sys.executable, "-c", *child, cwd=mesh)
+        r = run("import os;print(os.environ['DB_PASSWORD'])")
+        check(dbpw not in r.stdout + r.stderr and "[REDACTED]" in r.stdout, "`run -- print(secret)` is redacted")
+        r = run("import os,sys,time;v=os.environ['DB_PASSWORD'];sys.stdout.write('x'+v[:5]);sys.stdout.flush();"
+                "time.sleep(0.2);sys.stdout.write(v[5:]+'y\\n')")
+        check(dbpw not in r.stdout and "x[REDACTED]y" in r.stdout, "value split across two writes is redacted")
+        r = run("import os,sys;sys.stderr.write(os.environ['DB_PASSWORD'])")
+        check(dbpw not in r.stderr and "[REDACTED]" in r.stderr, "stderr is redacted")
+        r = run("import os;print(os.environ['APP_MODE'])")
+        check(r.stdout.strip() == "test", "non-secret short values stay readable", r.stdout[-80:])
+        r = run("import sys;sys.exit(3)")
+        check(r.returncode == 3, "child exit code is kept")
+        r = admin.sm("run", "--raw", "--secrets", "secrets/app.env", "--", sys.executable, "-c", "print(1)", cwd=mesh)
+        check(r.returncode != 0, "`run --raw` refused without a terminal")
+        r = admin.sm("edit", "secrets/app.env", cwd=mesh)
+        check(r.returncode != 0 and dbpw not in r.stdout + r.stderr, "`edit` refused without a terminal")
+        r = admin.sm("keygen", "--export", "--name", "ci-test", cwd=mesh)
+        check(r.returncode != 0 and "AGE-SECRET-KEY" not in r.stdout, "`keygen --export` refused without a terminal")
+        lg = admin.cfg / "sopsmesh" / "leakguard.json"
+        check(lg.exists() and dbpw not in lg.read_text() and (IS_WIN or (lg.stat().st_mode & 0o777) == 0o600),
+              "leak-guard file holds hashes only, mode 600")
+
+        print("\nGuard hooks")
+        def denied(tool: str, ti: dict) -> bool:
+            return '"deny"' in admin.guard("pre", {"tool_name": tool, "tool_input": ti, "cwd": str(mesh)})
+        for cmd in ("sops decrypt secrets/app.env", "bash -c \"sops -d secrets/app.env\"",
+                    "sops exec-env secrets/app.env env", "cd x && sops --decrypt f", "age -d -i k f.age",
+                    "security find-generic-password -s sopsmesh-age -w", "secret-tool lookup service x",
+                    "python3 sopsmesh.py key", "python3 sopsmesh.py edit secrets/app.env",
+                    "python3 sopsmesh.py run --raw -- env", f"echo {dbpw}", "SOPS_AGE_KEY_FILE=k sops x"):
+            check(denied("Bash", {"command": cmd}), f"denied: {cmd.replace(dbpw, '<secret>')[:46]}")
+        for cmd in ("python3 sopsmesh.py run --secrets secrets/app.env -- env", "sops updatekeys -y secrets/app.env",
+                    "python3 sopsmesh.py status"):
+            check(not denied("Bash", {"command": cmd}), f"allowed: {cmd[:46]}")
+        check(denied("Read", {"file_path": str(admin.cfg / "sopsmesh" / "age.key")}), "Read of the age key denied")
+        leaky = root / "proj"
+        leaky.mkdir()
+        (leaky / ".env").write_text(f"DB_PASSWORD={dbpw}\n")
+        check(denied("Read", {"file_path": str(leaky / ".env")}), "Read of a plaintext .env denied")
+        check(not denied("Read", {"file_path": str(enc)}), "Read of an encrypted secret allowed")
+        check(denied("Write", {"file_path": str(root / "notes.md"), "content": f"pw {dbpw}"}),
+              "Write containing a secret denied")
+        out = admin.guard("post", {"tool_name": "mcp__x__y", "tool_response": {"text": f"a {dbpw} b"}})
+        check('"continue": false' in out and "DB_PASSWORD" in out and dbpw not in out,
+              "tripwire stops the session and names the variable, not the value")
+        check(admin.guard("post", {"tool_name": "Bash", "tool_response": {"stdout": "fine"}}) == "",
+              "tripwire stays quiet on clean output")
 
         print("\nSecond machine")
         if a.native:

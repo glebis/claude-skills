@@ -1,6 +1,17 @@
 ---
 name: sops-mesh
 description: This skill should be used to share SOPS + age secrets across someone's machines (macOS, Linux, Windows, CI), with one private key per machine in the strongest local store (Secure Enclave, Keychain, Credential Manager, libsecret, 0600 file), public keys exchanged over Syncthing or git, and secrets injected into AI agents that never see the keys. Triggers include "encrypt my secrets", "set up sops", "share API keys between my machines", "stop agents seeing my keys", "sync secrets with Syncthing", "scan for plaintext secrets", adding or revoking a machine, "зашифровать секреты", "синхронизировать ключи", "спрятать ключи от агента".
+hooks:
+  PreToolUse:
+    - matcher: "Bash|Read|NotebookRead|Grep|Edit|MultiEdit|Write|NotebookEdit"
+      hooks:
+        - type: command
+          command: 'g="${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/sops-mesh}/scripts/guard.py"; [ -f "$g" ] || { echo "sops-mesh guard missing at $g; blocking" >&2; exit 2; }; exec python3 -I "$g" pre'
+  PostToolUse:
+    - matcher: "*"
+      hooks:
+        - type: command
+          command: 'g="${CLAUDE_SKILL_DIR:-$HOME/.claude/skills/sops-mesh}/scripts/guard.py"; [ -f "$g" ] || { echo "sops-mesh guard missing at $g" >&2; exit 2; }; exec python3 -I "$g" post'
 ---
 
 # sops-mesh
@@ -69,7 +80,7 @@ once per secret file.
 ```
 sopsmesh scan ~/projects            # env vars, shell profiles, .env-like files; names and lengths only
 sopsmesh encrypt path/to/.env --name app.env    # then move the plaintext to the Trash
-sopsmesh edit secrets/app.env       # later edits, decrypted only in a temp file
+sopsmesh edit secrets/app.env       # later edits, decrypted only in a temp file (user's terminal only)
 ```
 Secrets exported in shell profiles are the worst case: every program, agents included, inherits them.
 Recommend moving each into the mesh, deleting the `export` line, and rotating anything an agent saw.
@@ -86,14 +97,48 @@ Nested YAML/JSON keys become `PARENT_CHILD`; lists of scalars become comma-separ
 
 ## Agent guardrails
 
-- Never run `sops decrypt` to stdout, `sopsmesh key`, `security find-generic-password -w`,
-  `secret-tool lookup`, or read a key file.
-- `sopsmesh key` refuses callers other than sops, but it is defence in depth, not a boundary: any
-  process running as the user can make sops its parent. The real protections are the deny rules in
-  `assets/claude-settings.json` (propose adding them to the project's `.claude/settings.json`) and, on
-  Macs with someone present, the Secure Enclave store.
+Three layers, all deterministic (no model judgement involved):
+
+1. **In the script, on every machine, with or without hooks:**
+   - When `sopsmesh run` isn't writing to a terminal (an agent, a pipe, a log), every injected value
+     that looks secret is replaced with `[REDACTED]` in the child's stdout and stderr. Values split
+     across writes are caught too. Short non-secret values such as `APP_MODE=test` stay readable.
+   - Turning redaction off with `--raw` only works from an interactive terminal.
+   - `sopsmesh edit` (`EDITOR=cat` would print the plaintext) and `keygen --export` (prints a private
+     key) only run in an interactive terminal.
+2. **Skill hooks** (`scripts/guard.py`, in this file's frontmatter):
+   - Denied before running:
+     - `sops decrypt`, `-d`, `--decrypt`, `exec-env`, `exec-file` and `edit`; `age -d`; and
+       Keychain, secret-service and Credential Manager reads, including inside `bash -c` or `&&` chains.
+     - `sopsmesh key`, `edit`, `keygen --export` and `run --raw`.
+     - Setting `SOPS_AGE_*` by hand.
+     - Read, Grep and Write on key files, on the sopsmesh config dir and on plaintext `.env`-like files.
+   - The PostToolUse tripwire stops the session if an age private key, or a value `run` injected,
+     shows up in any tool result. It matches salted hashes that `run` records in
+     `<config>/leakguard.json`, never the values themselves, and names only the variables.
+   - Don't try to work around a denial. It means the step belongs to `sopsmesh run` or to the user's
+     own terminal.
+   - The hooks run `~/.claude/skills/sops-mesh/scripts/guard.py`: Claude Code doesn't give hook
+     commands the skill's own folder. If that file is missing, every tool call is blocked (fail closed),
+     so install the skill there.
+   - Hooks only fire for skills in a trusted location (user skills, or a project the user trusted). A
+     copy loaded from an untrusted folder runs without them; the script-level protections still hold.
+3. **Settings deny rules** in `assets/claude-settings.json`: propose adding them to the project's
+   `.claude/settings.json`. They cover sessions where the skill (and its hooks) isn't loaded.
+
+Limits worth telling the user:
+- `sopsmesh key` refuses callers other than sops, but that is defence in depth, not a boundary.
+- Redaction matches exact values. A child that prints a value transformed (base64, reversed, split
+  across lines on purpose) gets past it, and so does one that writes the value to a file. The
+  tripwire catches the file case when that file is read back, unless the value was transformed.
+- On Macs with someone present, the Secure Enclave store is the strongest protection: every decrypt
+  asks the person.
+
+Always:
 - Never print or `echo` a secret to check it; check presence (`SET` / `unset`).
 - Never write a secret anywhere unencrypted, and never paste one into chat.
+- Commands that show plaintext (`sopsmesh edit`, `keygen --export`) are for the user to run in their
+  own terminal: give them the exact command instead of running it.
 
 ## Resources
 
@@ -104,7 +149,8 @@ Nested YAML/JSON keys become `PARENT_CHILD`; lists of scalars become comma-separ
 | `references/plan-answers.md` | writing the JSON for `sopsmesh plan --answers` |
 | `references/tested.md` | deciding whether a platform/store is verified or needs `selftest.py` first |
 | `scripts/selftest.py` | verifying a new platform: `--native` also tests the OS key store (throwaway entry) |
-| `assets/claude-settings.json` | deny rules that keep agents away from keys |
+| `scripts/guard.py` | the skill's hooks (`pre`, `post`); see Agent guardrails |
+| `assets/claude-settings.json` | deny rules that keep agents away from keys when the skill isn't loaded |
 
 Default store per machine: Secure Enclave (Mac, someone present) · Keychain (Mac, unattended) ·
 Credential Manager (Windows) · libsecret (Linux desktop) · 0600 file (Linux server) · CI secret store (CI).
