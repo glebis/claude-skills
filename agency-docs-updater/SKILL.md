@@ -1,6 +1,6 @@
 ---
 name: agency-docs-updater
-description: End-to-end pipeline for publishing Claude Code lab meetings. Accepts optional args: date (YYYYMMDD, "yesterday", "today") and lab number (e.g. "04"). Examples: "yesterday 04", "20260420 05", "04" (today, lab 04), "" (today, auto-detect lab).
+description: End-to-end pipeline for publishing Claude Code lab meetings. Accepts optional args: date (YYYYMMDD, "yesterday", "today") and lab number (e.g. "04"). Flags: no-edit (video editing is on by default), factcheck / no-factcheck, fresh (ignore an earlier run). Resumes an earlier failed or interrupted run of the same meeting from its run log. Examples: "yesterday 04", "20260420 05", "04" (today, lab 04), "" (today, auto-detect lab).
 ---
 
 # Agency Docs Updater
@@ -24,6 +24,9 @@ Load `.env` from skill root. Then split `args` by whitespace:
 - "today" or missing → `DATE = $(date +%Y%m%d)`
 - 2-digit token (`NN`) or `lab-NN` → `LAB_FILTER`
 - slug token (e.g. `ai-design`, `claude-code`) → `LAB_SLUG` (overrides env; default `claude-code`)
+- `no-edit` → `EDIT_VIDEO=0` (skip Step 3-pre). **Editing is ON by default**; only this explicit token turns it off
+- `factcheck` / `no-factcheck` (or prose like "do not run claude-code-guide") → `FACTCHECK=yes|no`, overriding the Step 4 gate
+- `fresh` → ignore an earlier run's state for this meeting (Step 0b) and start over
 
 Expand env vars for paths used in subsequent steps:
 ```bash
@@ -49,6 +52,23 @@ bash ${SKILLS_LOCAL_DIR}/agency-docs-updater/scripts/preflight.sh
 ```
 
 Hard blockers (deps/Playwright) exit non-zero with the exact fix command — run it, then re-run preflight. A dead Groq key is a soft warning: the LLM metadata step will 401, so plan to supply title/description/tags manually (build a `VideoConfig` and call `upload.py` directly, then set the thumbnail and playlist separately).
+
+### Step 0b: Run state: resume an earlier run, log every step (REQUIRED)
+
+Every run of this pipeline for a meeting leaves a state file and an append-only log, so a later run continues where an earlier one stopped instead of starting over or, worse, trusting half-finished files. Background (practicum-video 02, 2026-12-04): a run the night before died while encoding the edit on a full disk. It left a 295 MB `.edited.mp4` with no moov atom, an already rendered cover, nothing uploaded and no record of any of it. The next run found those files only by luck.
+
+As soon as Step 1 gives `DATE`, `LAB_SLUG` and `LAB_NUMBER`:
+```bash
+RS=${SKILLS_LOCAL_DIR}/agency-docs-updater/scripts/run_state.py   # executable; "python3 …" in a var won't word-split in zsh
+RUN_KEY=${DATE}-${LAB_SLUG}-${LAB_NUMBER}
+$RS start $RUN_KEY --video-name ${VIDEO_NAME} --vault ${VAULT_DIR}
+# → new run | RESUMING earlier run; done steps; FAILED/INTERRUPTED steps; probe notes; vars; resume → <step>
+```
+- `start` probes `${VIDEO_NAME}.mp4` / `.edited.mp4` with ffprobe. A file that exists but can't be read (dead download or encode) reopens that step, even if the log says it finished. Trust the files, not the log.
+- **Resume from the printed step.** Re-read stored values (`$RS get $RUN_KEY video_id`, `commit`, `meeting_number`, `edl`, `summary`) instead of recomputing them. Before resuming an outward-facing step (upload, push, announce), still run its own duplicate checks (playlist, `origin/main` page, receipts — see learnings "Already published by another session").
+- Wrap every step: `$RS step $RUN_KEY <step> started` before, and `done` (with `--set key=value` for anything later steps need) or `failed --note "<error>"` after. Step ids: `transcript download edit_analyze edit_apply upload verify thumbnail summary youtube_meta mdx aggregations build commit deploy browser publish_flag announce zoom_delete`. Use `skipped --note why` for steps that don't apply (e.g. `zoom_delete` with no Zoom recording, `edit_*` with `no-edit`).
+- A step left `started` by a session that died shows as INTERRUPTED: check what it got to (partial files, a half-pushed commit, an upload already on YouTube) before redoing it.
+- Files: `runs/<key>/state.json` + `runs/<key>/run.log` (JSONL) in the skill root (override with `AGENCY_RUNS_DIR`). `$RS list` shows recent runs and where each one stopped. `fresh` in args → start a new key suffix (`${RUN_KEY}-2`).
 
 ## Step 1: Find Fathom Transcript
 
@@ -107,7 +127,9 @@ cd ${VAULT_DIR} && python3 ${SKILLS_LOCAL_DIR}/fathom/scripts/download_video.py 
 
 ### Step 3-pre: Edit the recording (silences, pauses, context)
 
-Every recording gets a context-aware edit before upload: dead air before the meeting, pauses, frozen-screen silences, participant exercise time and breaks are removed. Demos where the screen is moving are kept. The edit runs in two phases so decisions can be reviewed before anything is cut.
+**On by default. Never upload the raw recording** unless args contain `no-edit`. Every recording gets a context-aware edit before upload: dead air before the meeting, pauses, frozen-screen silences, participant exercise time and breaks are removed. Demos where the screen is moving are kept. The edit runs in two phases so decisions can be reviewed before anything is cut.
+
+**The intro is part of the edit.** The analyzer cuts silences and pauses, but not a talked-through pre-lesson stretch (sound check, «меня слышно?», waiting for people, small talk). Always read the first ~3 min of the transcript and add one approved `editorial` action `{"start":0,"end":T,"class":"editorial","remove":[0,T],"approved":true}` up to the host's first real lesson sentence, then drop EDL actions that end before `T`. Choose `T` inside a silence (`ffmpeg -ss … -af silencedetect=n=-35dB:d=0.15`). To check it, transcribe 6 s from `T` (Groq Whisper) and make sure it starts on the right words. A spoken instruction to the agent («технические заминки вырежем», «агент, вырежи…») is an explicit cut request.
 
 **1. Get a timestamped transcript for context.** Compare candidates with `scripts/compare_transcripts.py A B`: it reports text-aligned clock steps, tech-term spelling and hallucinations. Rule of thumb from GDA 01: Fathom (or Zoom) for **timing**, Wispr Flow for **text and proper nouns**; Wispr's clock skips paused time, so never cut video by it. The vault Fathom `.md` has NO timestamps, so it can't be used. Priority: Zoom VTT from the same Zoom recording (exact alignment; `zoom_meetings.py recordings --show-downloads` lists `TRANSCRIPT`/`.vtt`) → Fathom JSON (`FathomClient.get_transcript(id)`, alignment estimated automatically) → none (`audio + screen` only; no exercise/break/tech classes).
 
@@ -171,6 +193,23 @@ ${YOUTUBE_UPLOADER_DIR}/.venv/bin/python ${SKILLS_LOCAL_DIR}/agency-docs-updater
 
 Do NOT proceed to MDX or thumbnail steps with a VIDEO_ID that exited 1. If you re-cut after a pass, the files are in the Trash; Zoom cloud keeps the original.
 
+### Step 3aa: Delete the Zoom cloud recording (only after the verified pass)
+
+Once `verify_upload.py` exited **0** (or a later re-run of it did, after an exit 2), delete the cloud recording — it is the last copy we still control, so the script re-runs the same verification gate itself and refuses otherwise:
+
+```bash
+${YOUTUBE_UPLOADER_DIR}/.venv/bin/python ${SKILLS_LOCAL_DIR}/agency-docs-updater/scripts/delete_zoom_recording.py \
+  --video-id ${VIDEO_ID} --uploaded ${VAULT_DIR}/${VIDEO_NAME}.edited.mp4 --date ${DATE:0:4}-${DATE:4:2}-${DATE:6:2} --dry-run
+# then without --dry-run
+```
+
+- Gate: video present, not rejected/failed, `uploadStatus=processed` + `processingStatus=succeeded`, YouTube duration within 5 s of `--uploaded`. Anything else → exit 1, nothing deleted.
+- Credentials: `~/.zoom_credentials/credentials.json` (Server-to-Server app, has `cloud_recording:delete:meeting_recording:admin`). `oauth_token.json` belongs to a different app with read-only recording scopes — it always fails with `Invalid access token, does not contain scopes:[cloud_recording:delete:meeting_recording]`.
+- Several recordings around that date → the script prints them and exits 2; re-run with `--uuid`.
+- Exits: 0 deleted/would delete · 1 upload not verified · 2 recording not found/ambiguous · 3 Zoom API error.
+
+Never delete before the gate passes (e.g. while the upload is still `uploaded`, when processing can still fail). Skip this step only when the meeting was not recorded in Zoom at all.
+
 **Start Step 4 in parallel** — summary doesn't depend on YouTube URL.
 
 ### Step 3b: Lab-Style Thumbnail (REQUIRED)
@@ -204,7 +243,13 @@ Read `${FATHOM_FILE}`. Generate a structured summary **in `${TRANSCRIPT_LANG}`**
 - Verify product, company, and person names against authoritative project context or explicit user corrections before publishing; do not trust ASR/LLM normalization for proper nouns
 - Sanitize for MDX: escape `<`, `>`, and bare `{` characters that would break MDX compilation
 
-Fact-check Claude Code feature claims using `claude-code-guide` subagent (if available; skip fact-checking if the agent is not accessible). Save corrected summary to scratchpad as `summary.md`.
+**Fact-check only when Claude matters to the meeting.** Gate it first:
+```bash
+python3 ${SKILLS_LOCAL_DIR}/agency-docs-updater/scripts/factcheck_gate.py ${FATHOM_FILE} --slug ${LAB_SLUG} [--force ${FACTCHECK}]
+# exit 0 "RUN  Claude is the subject …" / "RUN  Claude used extensively (71 mentions, 4.2/1k words)"
+# exit 3 "SKIP Claude not central …"
+```
+RUN when Claude is the subject (title or slug names Claude, Claude Code, Anthropic, MCP or the Agent SDK), or when it is used extensively (≥ 3 mentions per 1k words or ≥ 40 in total). An explicit user argument always wins. On RUN, fact-check the summary's Claude / Claude Code feature claims with the `claude-code-guide` subagent (skip if it's not accessible). On SKIP, don't spawn it. Log the decision: `$RS step $RUN_KEY summary done --note "<gate line>"`. Save the corrected summary to the scratchpad as `summary.md`.
 
 ## Step 4b: Update YouTube Metadata
 
@@ -316,7 +361,7 @@ This commit can be folded into Step 6's commit if you prefer a single push; eith
 
 ## Evals
 
-After changing any script, run `python3 evals/run_evals.py` (46 deterministic cases, ~1 min; `--fast` skips renders and encodes; `--only edit,merge,cover,layout,upload`). Fixtures are synthesized: a lesson clip with known lead/pause/exercise/demo/dead-air spans plus a VTT, a VFR flash+beep sync probe, and a curated meeting page (`evals/fixtures/curated-meeting.mdx`). When a real run surprises you, add a `case_<group>_<name>` that reproduces it before fixing.
+After changing any script, run `python3 evals/run_evals.py` (deterministic cases; `--only state` covers run state/resume and the fact-check gate, ~1 min; `--fast` skips renders and encodes; `--only edit,merge,cover,layout,upload`). Fixtures are synthesized: a lesson clip with known lead/pause/exercise/demo/dead-air spans plus a VTT, a VFR flash+beep sync probe, and a curated meeting page (`evals/fixtures/curated-meeting.mdx`). When a real run surprises you, add a `case_<group>_<name>` that reproduces it before fixing.
 
 ## Step 10: Announce the Published Recording via the Lab Bot (REQUIRED)
 
@@ -338,7 +383,7 @@ For Goal-Driven AI 01 use **@agency_lab_companion_bot**, posting to **Goal-Drive
 
 ## Pipeline Report
 
-After completion, report: Fathom path, video path, YouTube URL, MDX path, commit hash, deploy status, embed verification, and the aggregation rebuild (meeting count, any new glossary terms defined). Include bot announcement status, destination, and verified Telegram message link (or the exact blocking reason).
+After completion, report: run key + `runs/<key>/run.log` path and whether this run resumed an earlier one (from which step), Fathom path, video path, YouTube URL, MDX path, commit hash, deploy status, embed verification, and the aggregation rebuild (meeting count, any new glossary terms defined). Include bot announcement status, destination, and verified Telegram message link (or the exact blocking reason).
 
 ## Related: fan-out maintenance workflows
 

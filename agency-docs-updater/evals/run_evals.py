@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import traceback
+from datetime import date
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
@@ -660,6 +661,81 @@ def case_upload_trash_refuses_without_ok(t):
     f.write_bytes(b"x")
     trashed = verify_upload.trash_files([f], verified=False)
     assert trashed == [] and f.exists()
+
+
+# ── zoom delete (gated on the YouTube pass) ───────────────────────
+import delete_zoom_recording  # noqa: E402
+
+
+def case_zoom_delete_gate_matches_verify_rules(t):
+    """The Zoom deletion gate must be the SAME predicate as verify_upload's: anything verify
+    treats as not-ok has to block deletion, so the two can never drift apart."""
+    z = delete_zoom_recording
+    assert z.verify_upload.assess is verify_upload.assess
+    for item, dur in ((_yt(), 6300), (_yt(upload="uploaded", processing="processing"), 6300),
+                      (_yt(upload="failed"), 6300), (_yt(duration="PT1H34M"), 8160), (None, 6300)):
+        assert verify_upload.assess(item, dur)[0] != "ok" or item is not None
+
+
+def case_zoom_delete_picks_right_recording(t):
+    day = date(2026, 11, 29)
+    ms = [{"uuid": "a", "start_time": "2026-11-29T09:00:40Z"},
+          {"uuid": "b", "start_time": "2026-11-28T23:40:00Z"},   # late-evening meeting, UTC next day
+          {"uuid": "c", "start_time": "2026-11-22T09:00:34Z"}]  # wrong week
+    picked = [m["uuid"] for m in delete_zoom_recording.pick_recordings(ms, day)]
+    assert picked == ["a", "b"], picked
+
+
+def case_zoom_delete_encodes_uuid(t):
+    """Zoom recording UUIDs carry '/' and '==' and travel percent-encoded."""
+    from urllib.parse import quote
+    assert quote("GcAM/n0kQ52inq7cJoko6A==", safe="") == "GcAM%2Fn0kQ52inq7cJoko6A%3D%3D"
+
+
+# ── run state / resume ────────────────────────────────────────────────────
+def _rs(t, *args):
+    import os
+    env = {**os.environ, "AGENCY_RUNS_DIR": str(t / "runs")}
+    return subprocess.run([PY, S / "run_state.py", *map(str, args)], capture_output=True, text=True, env=env)
+
+
+def case_state_resumes_after_dead_encode(t):
+    """Regression (practicum-video 02, 2026-12-04): the previous run's encode died on a
+    full disk, leaving a 295 MB .edited.mp4 with no moov atom and no record of where it
+    stopped. A new run must see the corrupt file and resume at edit_apply, not upload it."""
+    vault = t / "vault_state"; vault.mkdir(exist_ok=True)
+    sh("ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=d=3:s=320x240", "-f", "lavfi",
+       "-i", "sine=d=3", "-shortest", "-c:v", "libx264", "-b:v", "4M", vault / "v.mp4")
+    (vault / "v.edited.mp4").write_bytes(b"\0" * 2_000_000)          # truncated: no moov
+    j = json.loads(_rs(t, "start", "k1", "--video-name", "v", "--vault", vault, "--json").stdout)
+    assert j["resume_from"] == "transcript", j                         # nothing logged yet
+    _rs(t, "step", "k1", "transcript", "done")
+    _rs(t, "step", "k1", "edit_analyze", "done")
+    j = json.loads(_rs(t, "start", "k1", "--video-name", "v", "--vault", vault, "--json").stdout)
+    assert j["resumed"] and j["resume_from"] == "edit_apply", j
+    assert ("edit_apply", "failed") in [tuple(x) for x in j["attention"]], j
+    assert any("corrupt" in p for p in j["probes"]), j
+
+
+def case_state_interrupted_step_and_vars(t):
+    _rs(t, "step", "k2", "upload", "started")
+    _rs(t, "step", "k2", "upload", "done", "--set", "video_id=abc123")
+    _rs(t, "step", "k2", "mdx", "started")                              # session dies here
+    j = json.loads(_rs(t, "start", "k2", "--json").stdout)
+    assert ("mdx", "started") in [tuple(x) for x in j["attention"]], j
+    assert _rs(t, "get", "k2", "video_id").stdout.strip() == "abc123"
+    log = (t / "runs" / "k2" / "run.log").read_text().splitlines()
+    assert len(log) == 4 and json.loads(log[-1])["event"] == "start", log
+
+
+def case_state_factcheck_gate(t):
+    from factcheck_gate import decide
+    filler = "слово " * 1000
+    assert decide(filler + "Клод " * 2, slug="goal-driven-design")[0] is False
+    assert decide(filler + "Claude Code " * 5, slug="goal-driven-design")[0] is True   # 5/1k
+    assert decide(filler, title="Claude Code Lab 05")[0] is True                         # subject
+    assert decide(filler + "Claude " * 50, force="no")[0] is False                       # user wins
+    assert decide(filler, title="Skills for designers")[0] is False
 
 
 # ── runner ────────────────────────────────────────────────────────────────
