@@ -24,27 +24,12 @@ def load_env(path: Path) -> Dict[str, str]:
 
 def resolve_credentials(
     api_key: Optional[str] = None,
-    cx: Optional[str] = None,
     env_file: Optional[Path] = None,
 ) -> Dict[str, str]:
-    """Resolve API credentials from args, environment, or .env file."""
-    env_path = env_file or Path(".env")
-    env = load_env(env_path)
-
-    resolved_api_key = (
-        api_key
-        or os.environ.get("GOOGLE_CUSTOM_SEARCH_JSON_API_KEY")
-        or os.environ.get("GOOGLE_CUSTOM_SEARCH_API_KEY")
-        or env.get("Google-Custom-Search-JSON-API-KEY")
-        or env.get("GOOGLE_CUSTOM_SEARCH_API_KEY")
-    )
-    resolved_cx = (
-        cx
-        or os.environ.get("GOOGLE_CUSTOM_SEARCH_CX")
-        or env.get("Google-Custom-Search-CX")
-        or env.get("GOOGLE_CUSTOM_SEARCH_CX")
-    )
-    return {"api_key": resolved_api_key or "", "cx": resolved_cx or ""}
+    """Resolve the SerpApi key without reusing Google credentials."""
+    env = load_env(env_file or Path(".env"))
+    key = api_key or os.environ.get("SERPAPI_API_KEY") or env.get("SERPAPI_API_KEY")
+    return {"api_key": key or ""}
 
 
 def get_openrouter_key(env_file: Optional[Path] = None) -> Optional[str]:

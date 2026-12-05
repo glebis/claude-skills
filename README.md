@@ -106,7 +106,7 @@ Per-skill setup (API keys, Python/Node deps) is documented in each skill's `SKIL
 | [rigorous-experiments](./rigorous-experiments/) | Pre-registered n-of-1 experiments, permutation tests, FDR discipline |
 | [whitepaper-audit](./whitepaper-audit/) | Audit long-form technical documents against a research-grounded checklist |
 | [name-audition](./name-audition/) | Domain availability, collision research, and scoring for candidate names |
-| [google-image-search](./google-image-search/) | Google CSE image search with LLM-powered selection and Obsidian enrichment |
+| [google-image-search](./google-image-search/) | Google Images results via SerpApi, with LLM-powered selection and Obsidian enrichment. Replaces Google Custom Search JSON API; set `SERPAPI_API_KEY` instead of the Google key and CX. [Setup](./google-image-search/SKILL.md#requirements). |
 
 ## Writing, design & publishing
 
