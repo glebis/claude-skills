@@ -51,11 +51,13 @@ The config file is a JSON array of entry objects:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `imgType` | string | Image type: clipart, face, lineart, stock, photo, animated |
-| `rights` | string | License filter: cc_publicdomain, cc_attribute, cc_sharealike, cc_noncommercial, cc_nonderived |
+| `imgType` | string | Image type: clipart, face, lineart, photo, animated; stock is unsupported |
+| `rights` | string | One license filter: cc_publicdomain, cc_attribute, cc_sharealike, cc_noncommercial, or cc_nonderived. Only results with matching Creative Commons metadata are returned |
 | `safe` | string | SafeSearch: active, moderate, off (default: active) |
-| `fileType` | string | File type filter: jpg, gif, png, bmp, svg, webp, ico, raw |
-| `siteSearch` | string | Restrict to specific site |
+| `fileType` | string | File extensions: jpg (including jpeg), gif, png, bmp, svg, webp, ico, raw. Extensionless URLs are filtered out |
+| `siteSearch` | string | Restrict to one hostname and its subdomains, matched on the source page |
+
+The provider does not return file byte size, so `byteSize` remains present with a null value. `cc_attribute` conservatively matches CC BY only. If license metadata is missing, a rights-filtered result is excluded. Confirm license and attribution at the original source before reusing an image.
 
 ## Example Config
 

@@ -1,11 +1,11 @@
 ---
 name: google-image-search
-description: Search and download images via Google Custom Search API with LLM-powered selection. This skill should be used when finding images for articles, presentations, research documents, or enriching Obsidian notes with relevant visuals. Supports simple queries, batch processing from JSON config, automatic config generation from terms, and full note enrichment with automatic image insertion below headings.
+description: Search and download images via SerpApi Google Images with LLM-powered selection. This skill should be used when finding images for articles, presentations, research documents, or enriching Obsidian notes with relevant visuals. Supports simple queries, batch processing from JSON config, automatic config generation from terms, and full note enrichment with automatic image insertion below headings.
 ---
 
 # Google Image Search Skill
 
-Search for images using Google Custom Search API with intelligent scoring and LLM-based selection.
+Search for images using SerpApi Google Images with intelligent scoring and LLM-based selection.
 
 ## When to Use
 
@@ -17,16 +17,17 @@ Search for images using Google Custom Search API with intelligent scoring and LL
 
 ## Requirements
 
-- Google Custom Search API key and Search Engine ID
+- SerpApi key with access to Google Images
 - OpenRouter API key (for LLM selection)
 - llm CLI installed at `/opt/homebrew/bin/llm`
 
 Store credentials in `.env`:
 ```
-Google-Custom-Search-JSON-API-KEY=your_key
-Google-Custom-Search-CX=your_cx
+SERPAPI_API_KEY=your_key
 OPENROUTER-API-KEY=your_openrouter_key
 ```
+Existing installations: replace the old Google key and CX with `SERPAPI_API_KEY`; remove any `--cx` argument. The skill name, commands, batch format and output fields stay the same. Search queries are sent to SerpApi; do not send private note content or identifiers unless that disclosure is intended. A result link is not permission to republish the image.
+
 (The `OPENROUTER_API_KEY=...` spelling works too — see the plugin note below.)
 
 ### OpenRouter / llm-openrouter caveat
@@ -164,7 +165,7 @@ When in an Obsidian vault:
 | File | Purpose |
 |------|---------|
 | `google_image_search.py` | Main entry point |
-| `api.py` | Google Custom Search API |
+| `api.py` | SerpApi Google Images adapter |
 | `config.py` | Credentials and config handling |
 | `download.py` | Image download with magic bytes |
 | `evaluate.py` | Keyword-based scoring |

@@ -52,7 +52,6 @@ from output import (
 def run_simple_query(
     query: str,
     api_key: str,
-    cx: str,
     num_results: int,
     output_dir: Optional[Path],
     llm_select: bool,
@@ -63,7 +62,7 @@ def run_simple_query(
 ) -> None:
     """Run a simple single-query search."""
     entry = create_simple_entry(query, num_results=num_results)
-    bundle = fetch_images_for_entry(entry=entry, api_key=api_key, cx=cx)
+    bundle = fetch_images_for_entry(entry=entry, api_key=api_key)
     results = [bundle]
 
     evaluate_results(results)
@@ -90,7 +89,6 @@ def run_simple_query(
 def run_batch(
     config_path: Path,
     api_key: str,
-    cx: str,
     output_dir: Optional[Path],
     llm_select: bool,
     llm_executable: Path,
@@ -108,7 +106,7 @@ def run_batch(
 
     results = []
     for entry in entries:
-        bundle = fetch_images_for_entry(entry=entry, api_key=api_key, cx=cx)
+        bundle = fetch_images_for_entry(entry=entry, api_key=api_key)
         results.append(bundle)
 
     evaluate_results(results)
@@ -173,7 +171,6 @@ def run_generate_config(
 def run_enrich_note(
     note_path: Path,
     api_key: str,
-    cx: str,
     llm_executable: Path,
     llm_model: str,
     openrouter_key: Optional[str],
@@ -248,7 +245,7 @@ def run_enrich_note(
             }
             term_to_heading[term_id] = heading  # Track target heading for insertion
 
-            bundle = fetch_images_for_entry(entry=entry, api_key=api_key, cx=cx)
+            bundle = fetch_images_for_entry(entry=entry, api_key=api_key)
             results.append(bundle)
 
     # Evaluate and select
@@ -321,8 +318,8 @@ def main() -> None:
 
     # API options
     parser.add_argument("--env-file", type=Path, default=Path(".env"))
-    parser.add_argument("--api-key", help="Google Custom Search API key")
-    parser.add_argument("--cx", help="Google Custom Search Engine ID")
+    parser.add_argument("--api-key", help="SerpApi key; prefer SERPAPI_API_KEY")
+    parser.add_argument("--cx", help=argparse.SUPPRESS)
     parser.add_argument("--num-results", type=int, default=5, help="Results per query")
 
     # LLM options
@@ -340,21 +337,11 @@ def main() -> None:
 
     args = parser.parse_args()
 
-    # Resolve credentials
-    credentials = resolve_credentials(
-        api_key=args.api_key,
-        cx=args.cx,
-        env_file=args.env_file,
-    )
-    api_key = credentials["api_key"]
-    cx = credentials["cx"]
-
+    if args.cx is not None:
+        parser.error("--cx was used by the old Google API. Remove it and set SERPAPI_API_KEY.")
+    api_key = resolve_credentials(api_key=args.api_key, env_file=args.env_file)["api_key"]
     if not api_key and not args.generate_config:
-        print("Error: Missing API key", file=sys.stderr)
-        sys.exit(1)
-    if not cx and not args.generate_config:
-        print("Error: Missing Search Engine ID (cx)", file=sys.stderr)
-        sys.exit(1)
+        parser.error("Set SERPAPI_API_KEY to search Google Images through SerpApi.")
 
     openrouter_key = get_openrouter_key(args.env_file)
     llm_select = args.llm_select and not args.no_llm_select
@@ -364,7 +351,6 @@ def main() -> None:
         run_simple_query(
             query=args.query,
             api_key=api_key,
-            cx=cx,
             num_results=args.num_results,
             output_dir=args.output_dir,
             llm_select=llm_select,
@@ -378,7 +364,6 @@ def main() -> None:
         run_batch(
             config_path=args.config,
             api_key=api_key,
-            cx=cx,
             output_dir=args.output_dir,
             llm_select=llm_select,
             llm_executable=args.llm_executable,
@@ -413,7 +398,6 @@ def main() -> None:
         run_enrich_note(
             note_path=args.enrich_note,
             api_key=api_key,
-            cx=cx,
             llm_executable=args.llm_executable,
             llm_model=args.llm_model,
             openrouter_key=openrouter_key,
@@ -424,4 +408,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (RuntimeError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
