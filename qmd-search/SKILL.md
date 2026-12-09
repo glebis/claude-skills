@@ -30,10 +30,9 @@ for **proper nouns / specific entities**, and BM25 only matches the script you t
 pets, places, foreign terms, or bilingual topics:
 1. Search semantically first (`query` / `vsearch`).
 2. Generate likely **native-script** spellings/stems and try them, e.g.
-   `Ziggy → Зигги/Зиги`, `dog/pet → собак, пёс, щенок, питомц, животн`. Use **stems** (`собак`
-   catches `собака/собаку/собаки`), not just the nominative.
-3. Run a **literal pass** before concluding absence: `qmd-search.sh -m grep -n 20 "Зигги"`.
-4. Use literal hits to **disambiguate** close names (e.g. `Зигги` the pet vs. `Зигмунд` Freud).
+   `North Workshop → Северная мастерская`. Try the native alias as well as the English title.
+3. Run a **literal pass** before concluding absence: `qmd-search.sh -m grep -n 20 "Северная мастерская"`.
+4. Use literal hits to **disambiguate** close names (e.g. the project named `Северная мастерская` vs. a directional reference to a workshop).
 5. If everything fails, say "I didn't find it with these queries: …" and list the terms tried —
    not "it's not in the vault." Raise `-n` to ~20 for absence checks.
 
@@ -49,11 +48,11 @@ during an active `qmd embed` (which would return empty results — override with
 
 Examples:
 ```bash
-qmd-search.sh "what helps with anxiety"                 # hybrid (default)
+qmd-search.sh "how do we stop booking twice"                 # hybrid (default)
 qmd-search.sh -m vsearch -n 8 "behavioral health from photos"
-qmd-search.sh -m search sensorium                       # BM25 keyword
-qmd-search.sh -m grep -n 20 "Зигги"                     # literal native-spelling / absence check
-qmd-search.sh -m find "Зигги собака"                    # fused: semantic + literal in one call
+qmd-search.sh -m search harbor handoff                       # BM25 keyword
+qmd-search.sh -m grep -n 20 "Северная мастерская"                     # literal native-spelling / absence check
+qmd-search.sh -m find "Северная мастерская ремонт"                    # fused: semantic + literal in one call
 qmd-search.sh --snippet "agent orchestration"           # rows + matching snippets
 qmd-search.sh --min-score 0.5 "quarterly planning"      # drop low-relevance hits
 qmd-search.sh --json "agent orchestration"              # structured output for further processing
@@ -98,8 +97,8 @@ mode, `--snippet`, or `--min-score`. The bilingual/proper-name rule above applie
 ## Quality / evals
 
 `evals/fixture.example.json` + `scripts/run-evals.sh` run `qmd bench` to score search quality
-(precision/recall/MRR per backend). Baseline and interpretation: `evals/BASELINE.md`. Re-run after
-changing the wrapper, the index, or the embedding model; a drop vs. baseline is a regression.
+(precision/recall/MRR per backend). See `evals/BASELINE.md` for the bundled synthetic corpus and isolated setup. Compare
+runs on the same corpus and fixture; historical private-corpus scores are not thresholds.
 
 ## Reference
 

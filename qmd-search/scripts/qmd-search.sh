@@ -23,7 +23,7 @@
 #   search  BM25 full-text. Instant, no model. Use for exact keywords/filenames.
 #   vsearch pure vector/semantic similarity. Fast concept lookup.
 #   grep    literal fixed-string ripgrep over the vault's .md files. The audit path for
-#           proper nouns, transliterations (e.g. "Зигги"), exact phrases, and absence checks.
+#           proper nouns, transliterations (e.g. "Северная мастерская"), exact phrases, and absence checks.
 #           Does not use qmd's index. Root = -c <collection|path>, else $QMD_SEARCH_ROOT,
 #           else the sole qmd collection's path (auto-detected). Output: file:line:text.
 #   find    fuse both lenses: hybrid (semantic) + literal grep on the same query, shown in two
@@ -32,11 +32,11 @@
 #
 # Examples:
 #   qmd-search.sh "how do I stop overengineering"
-#   qmd-search.sh -m search -n 10 sensorium
+#   qmd-search.sh -m search -n 10 harbor handoff
 #   qmd-search.sh -m vsearch --json "behavioral health from photos"
-#   qmd-search.sh -m grep -n 20 "Зигги"      # native-spelling literal pass
-#   qmd-search.sh -m find "Зигги собака"      # semantic + literal in one call
-#   qmd-search.sh --snippet "what helps with anxiety"
+#   qmd-search.sh -m grep -n 20 "Северная мастерская"      # native-spelling literal pass
+#   qmd-search.sh -m find "Северная мастерская ремонт"      # semantic + literal in one call
+#   qmd-search.sh --snippet "how do we stop booking twice"
 set -euo pipefail
 
 MODE="query"

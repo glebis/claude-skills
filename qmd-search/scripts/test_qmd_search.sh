@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke tests for qmd-search.sh. Requires an indexed `qmd` collection.
+# Smoke tests for qmd-search.sh. Use the isolated synthetic index described in evals/BASELINE.md.
 # Run: scripts/test_qmd_search.sh   (exit 0 = all pass)
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -18,15 +18,15 @@ bad()  { fail=$((fail+1)); echo "  FAIL: $1"; }
 "$W" -m bogus "x" >/dev/null 2>&1 && bad "bad mode should fail" || ok "bad mode fails"
 
 # 4. BM25 returns formatted rows for a known term
-out="$("$W" -m search -n 3 sensorium 2>/dev/null)"
+out="$("$W" -m search -n 3 harbor handoff 2>/dev/null)"
 echo "$out" | grep -qE '^[[:space:]]+[0-9.]+[[:space:]]+[^[:space:]]+\.md' && ok "BM25 returns score+path rows" || bad "BM25 rows ($out)"
 
 # 5. vsearch returns rows
-out="$("$W" -m vsearch -n 3 "embodied computing" 2>/dev/null)"
+out="$("$W" -m vsearch -n 3 "room setup" 2>/dev/null)"
 echo "$out" | grep -qE '\.md$' && ok "vsearch returns .md paths" || bad "vsearch rows ($out)"
 
 # 6. json mode emits valid JSON array
-out="$("$W" -m vsearch --json -n 1 anxiety 2>/dev/null)"
+out="$("$W" -m vsearch --json -n 1 reservations 2>/dev/null)"
 echo "$out" | head -c1 | grep -q '\[' && ok "json starts with [" || bad "json output ($out)"
 
 # 7. nonsense query gives clean sentinel, not garbage
@@ -34,7 +34,7 @@ out="$("$W" -m search "zzqxwz_no_such_token_42" 2>/dev/null)"
 echo "$out" | grep -q "no results" && ok "no-results sentinel" || bad "no-results ($out)"
 
 # 8. output has no ANSI escape bytes
-out="$("$W" -m vsearch -n 2 "agents" 2>/dev/null)"
+out="$("$W" -m vsearch -n 2 "room setup" 2>/dev/null)"
 printf '%s' "$out" | grep -q $'\x1b' && bad "ANSI leaked into output" || ok "no ANSI escapes"
 
 # 9. -n rejects non-numeric
@@ -44,11 +44,11 @@ printf '%s' "$out" | grep -q $'\x1b' && bad "ANSI leaked into output" || ok "no 
 "$W" -m >/dev/null 2>&1 && bad "dangling -m should fail" || ok "dangling flag fails"
 
 # 11. hybrid (default mode) returns rows and exits 0 despite qmd's teardown abort
-out="$("$W" -n 2 "what helps with anxiety" 2>/dev/null)"; rc=$?
+out="$("$W" -n 2 "how do we stop booking twice" 2>/dev/null)"; rc=$?
 { [ "$rc" -eq 0 ] && echo "$out" | grep -qE '\.md$'; } && ok "hybrid default returns rows, exit 0" || bad "hybrid default (rc=$rc): $out"
 
 # 12. grep mode finds a literal token (auto-detected root) and prints file:line:text
-out="$("$W" -m grep -n 3 "sensorium" 2>/dev/null)"
+out="$("$W" -m grep -n 3 "harbor handoff" 2>/dev/null)"
 echo "$out" | grep -qE '\.md:[0-9]+:' && ok "grep returns file:line:text" || bad "grep rows ($out)"
 
 # 13. grep mode no-match prints sentinel and exits 0 (not aborted by set -e)
@@ -59,7 +59,7 @@ out="$("$W" -m grep "zzqxnowaymatch_42" 2>/dev/null)"; rc=$?
 "$W" -m frobnicate "x" >/dev/null 2>&1 && bad "bad mode should fail" || ok "bad mode still fails"
 
 # 15. --snippet adds an indented snippet line under a row
-out="$("$W" -m search -n 1 --snippet sensorium 2>/dev/null)"
+out="$("$W" -m search -n 1 --snippet harbor handoff 2>/dev/null)"
 { echo "$out" | grep -qE '\.md$' && echo "$out" | grep -qE '^         [^ ]'; } && ok "--snippet renders snippet" || bad "--snippet ($out)"
 
 # 16. --min-score validates range
@@ -69,7 +69,7 @@ out="$("$W" -m search -n 1 --snippet sensorium 2>/dev/null)"
 "$W" -m grep --min-score 0.5 "x" >/dev/null 2>&1 && bad "grep+min-score should fail" || ok "grep rejects --min-score"
 
 # 18. find mode prints both labeled sections, exit 0, no abort-trap leakage
-out="$("$W" -m find -n 2 "sensorium" 2>&1)"; rc=$?
+out="$("$W" -m find -n 2 "harbor handoff" 2>&1)"; rc=$?
 { [ "$rc" -eq 0 ] \
   && echo "$out" | grep -q "SEMANTIC (hybrid):" \
   && echo "$out" | grep -q "LITERAL (grep" \

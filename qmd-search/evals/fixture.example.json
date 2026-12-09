@@ -1,54 +1,67 @@
 {
-  "description": "qmd-search quality regression set. Paths are examples from one bilingual Obsidian vault — copy this file and replace `expected_files` with paths from your own indexed collection (the canonical, qmd-normalized form: spaces become hyphens). Run with: qmd bench evals/fixture.example.json -c <collection>",
+  "description": "Bilingual retrieval benchmark against the bundled synthetic corpus. All content is fictional.",
   "version": 1,
-  "collection": "brain",
+  "collection": "qmd-eval-example",
   "queries": [
     {
-      "id": "exact-sensorium",
-      "query": "sensorium",
+      "id": "harbor-handoff",
+      "query": "Harbor handoff",
       "type": "exact",
-      "description": "Exact keyword should hit the project trail note.",
-      "expected_files": ["Trails/Trail-Sensorium.md"],
+      "description": "Find a note by its exact title.",
+      "expected_files": [
+        "projects/harbor-handoff.md"
+      ],
       "expected_in_top_k": 1
     },
     {
-      "id": "semantic-anxiety-coping",
-      "query": "what helps with anxiety",
+      "id": "avoid-double-booking",
+      "query": "How do we stop booking twice?",
       "type": "semantic",
-      "description": "Intent query should surface coping/CBT notes, not just notes titled 'anxiety'.",
-      "expected_files": ["Cognitive-Behavioral-Techniques.md", "anxiety.md"],
+      "description": "Find the procedure from a paraphrase.",
+      "expected_files": [
+        "ops/reservation-locks.md"
+      ],
       "expected_in_top_k": 1
     },
     {
-      "id": "topical-animal-communication",
-      "query": "animal communication",
+      "id": "room-setup",
+      "query": "room setup",
       "type": "topical",
-      "description": "Topical query should cluster the cross-species / animal-communication notes.",
-      "expected_files": ["Cross-species-communication.md", "Animal-Communication.md", "Sources/Using-AI-to-Decode-Animal-Communication-with-Aza-Raskin.md"],
+      "description": "Find complementary documents about room setup.",
+      "expected_files": [
+        "events/room-layout.md",
+        "events/accessibility-check.md"
+      ],
       "expected_in_top_k": 2
     },
     {
-      "id": "cross-domain-photo-health",
-      "query": "behavioral health signals from photographs",
+      "id": "release-stop",
+      "query": "When do we abandon an unsafe rollout?",
       "type": "cross-domain",
-      "description": "No shared words with the target PRD; tests semantic bridging.",
-      "expected_files": ["Claude-Drafts/20260331-product-prds.md"],
+      "description": "Find the decision rule phrased as an operational question.",
+      "expected_files": [
+        "ops/release-stop-rules.md"
+      ],
       "expected_in_top_k": 1
     },
     {
-      "id": "alias-ziggy-cyrillic",
-      "query": "Зигги",
+      "id": "north-workshop-alias",
+      "query": "Северная мастерская",
       "type": "alias",
-      "description": "Proper noun in native (Cyrillic) script — must reach the therapy/daily notes about the dog. Searching the Latin 'Ziggy' instead returns nothing relevant (the bilingual gotcha).",
-      "expected_files": ["Meetings/20241023-my-therapy.md", "Daily/20241009.md"],
+      "description": "Find an English-titled project by its Russian alias.",
+      "expected_files": [
+        "projects/north-workshop.md"
+      ],
       "expected_in_top_k": 1
     },
     {
-      "id": "cross-lingual-anxiety-ru",
-      "query": "как справляться с тревогой",
+      "id": "opening-check-cross-lingual",
+      "query": "Кто подтверждает готовность перед открытием?",
       "type": "cross-domain",
-      "description": "Russian query should bridge to relevant coping notes (EN or RU). Cross-lingual recall is topical, not exact-file-stable, so several valid targets are listed and only one need appear.",
-      "expected_files": ["Worry-time.md", "Sources/The-Worry-Cure-Seven-Steps-to-Stop-Worry-from-Stopping-You.md", "Claude-Drafts/20260313-руминации-и-тревога-стратегии-совладания-и-самоподдержки-summary.md", "Cognitive-Behavioral-Techniques.md"],
+      "description": "Retrieve an English answer from a Russian question.",
+      "expected_files": [
+        "ops/opening-checklist.md"
+      ],
       "expected_in_top_k": 1
     }
   ]

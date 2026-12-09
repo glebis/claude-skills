@@ -86,13 +86,13 @@ qmd mcp                    # MCP server (stdio) for AI agents
    specific entity (a pet/person/place named in one language) often won't surface from a query in the
    other language. BM25 (`search`) only matches the script you type. The reliable audit path is a
    **literal pass on the native spelling** — the wrapper's `-m grep` mode (ripgrep `--fixed-strings`),
-   which also disambiguates close names (e.g. `Зигги` the dog vs. `Зигмунд` Freud).
+   which also disambiguates close names (e.g. a named project vs. a generic workshop mention).
 
 ## Bilingual search examples
 ```bash
-qmd-search.sh -m grep -n 20 "Зигги"                 # literal native-spelling pass / absence check
+qmd-search.sh -m grep -n 20 "Северная мастерская"                 # literal native-spelling pass / absence check
 qmd-search.sh -m grep -n 20 "собак"                 # Russian STEM — catches собака/собаку/собаки
-qmd-search.sh $'lex: Зигги собак\nvec: animals pets dog'   # typed hybrid: native lex + EN concept vec
+qmd-search.sh $'lex: Северная мастерская ремонт\nvec: community repair workshop'   # typed hybrid: native lex + EN concept vec
 ```
 
 ## Prerequisites
