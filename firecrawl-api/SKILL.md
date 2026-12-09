@@ -28,16 +28,17 @@ S=~/.claude/skills/firecrawl-api/scripts/firecrawl.py
 
 `-o FILE` saves stdout to FILE only if the command succeeds. On failure the file is left unchanged and nothing is reported as saved.
 
-## Web commands (v1 API)
+## Web commands (v2 API)
 
 ```bash
 python3 $S search "query" -n 5 [-f json] [-o out.md]      # web search with page markdown
 python3 $S scrape "https://example.com/article" [-o page.md]
-python3 $S extract "https://a.com" "https://b.com" -p "Get company name and founding year"
+python3 $S extract "https://a.com" -p "Get company name and founding year"
+python3 $S extract "https://a.com" "https://b.com" -p "Compare founding years" --max-credits 100
 python3 $S map "https://docs.example.com" -n 500 -o sitemap.txt
 ```
 
-`extract` defaults to JSON output. Timeouts: 120 s, or 300 s for `extract`.
+`extract` prints one JSON result. One plain URL uses JSON scrape; multiple URLs or a URL ending in `/*` uses Agent and requires an approved `--max-credits` limit (the example value is not a spending recommendation). Exact multi-URL requests are restricted to the supplied URLs. Wildcard exploration is guided by the prompt, not hard-enforced by the API; use exact URLs when strict scope matters. The CLI polls Agent for up to five minutes before reporting the job ID; a local timeout does not cancel the remote job. Check its status before retrying.
 
 ## Alexandria (structured data providers)
 
