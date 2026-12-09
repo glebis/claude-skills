@@ -25,16 +25,16 @@ import sys
 import time
 
 VOICE_MAP = {
-    "daniel": "onwK4e9ZLuTAKqWW03F9",
-    "alice": "Xb7hH8MSUJpSbSDYk0k2",
-    "matilda": "XrExE9yKIg1WjnnlVkGX",
-    "brian": "nPczCjzI2devNBz1zQrb",
-    "george": "JBFqnCBsd6RMkjVDRZzb",
-    "sarah": "EXAVITQu4vr4xnSDxMaL",
-    "roger": "CwhRBWXzGAHq8TQ4Fs17",
-    "eric": "cjVigY5qzO86Huf0OWal",
+    "daniel": "fnYMz3F5gMEDGMWcH1ex",   # Finley - Articulate Anchor (replaces expiring Daniel)
+    "alice": "BFd5oBc2DDna33pSi4Gf",    # Alicia - Polished Global Anchor (replaces expiring Alice)
+    "matilda": "QtY3JBOUKEB5xzrRfOKc",  # Maisie - Friendly Casual Neighbor (replaces expiring Matilda)
+    "brian": "8dEUmyPMdDdK91vboYih",    # Sawyer - Midnight Storyteller (replaces expiring Brian)
+    "george": "6WwXjDDEMyNmFG95zycZ",   # Eldrin - Crisp British Baritone (replaces expiring George)
+    "sarah": "OZ0L6eISlOejga3XjDFt",    # Talia - Warm Soft Guide (replaces expiring Sarah)
+    "roger": "gOupLcAkjEnguROwi4oS",    # Darian - Warm Grounded Storyteller (replaces expiring Roger)
+    "eric": "l7kNoIfnJKPg7779LI2t",     # Eddie - Natural and Helpful (replaces expiring Eric)
     "bella": "hpp4J3VqNfWAUOO0d1Us",
-    "lily": "pFZP5JQG7iQjIQuC4Bku",
+    "lily": "22N9cF8z0o7y23njdyaY",     # Florence - Atmospheric Storyteller (replaces expiring Lily)
 }
 
 
