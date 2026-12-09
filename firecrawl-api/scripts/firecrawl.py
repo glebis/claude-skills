@@ -41,7 +41,6 @@ def load_api_key():
 
 
 API_KEY = load_api_key()
-BASE = "https://api.firecrawl.dev/v1"
 BASE_V2 = "https://api.firecrawl.dev/v2"
 HEADERS = {
     "Authorization": f"Bearer {API_KEY}",
@@ -383,30 +382,73 @@ def scrape(url, fmt="markdown"):
     return data
 
 
-def extract(urls, prompt, fmt="markdown"):
-    """Extract structured data from URLs using a prompt."""
+def extract(urls, prompt, fmt="json", *, max_credits=None):
+    """Extract one JSON result, using Agent only for multi-page inputs."""
     if isinstance(urls, str):
         urls = [urls]
+    if not urls:
+        die("Extract requires at least one URL")
 
-    r = requests.post(
-        f"{BASE}/extract",
-        headers=HEADERS,
-        timeout=300,
-        json={
-            "urls": urls,
-            "prompt": prompt,
-        },
-    )
-    if r.status_code != 200:
-        die(f"Extract failed ({r.status_code}): {r.text}")
-
-    data = r.json().get("data", {})
-
-    if fmt == "json":
-        print(json.dumps(data, indent=2, ensure_ascii=False))
+    wildcard = any(url.endswith("/*") for url in urls)
+    if len(urls) == 1 and not wildcard:
+        r = requests.post(
+            f"{BASE_V2}/scrape",
+            headers=HEADERS,
+            timeout=120,
+            json={
+                "url": urls[0],
+                "formats": [{"type": "json", "prompt": prompt}],
+                "onlyMainContent": False,
+            },
+        )
+        if r.status_code != 200:
+            die(f"Extract scrape failed ({r.status_code}): {r.text}")
+        data = (r.json().get("data") or {}).get("json")
+        if data is None:
+            die("Extract scrape returned no structured data")
     else:
-        print(json.dumps(data, indent=2, ensure_ascii=False))
+        if max_credits is None or max_credits < 1:
+            die("Multi-page extract uses Firecrawl Agent; supply --max-credits with an approved positive limit")
+        agent_prompt = prompt
+        if wildcard:
+            agent_prompt = (
+                "Use only the supplied pages, or descendants of the paths marked with /*. "
+                "Do not search or use other sites. Source scope: "
+                + json.dumps(urls) + "\n\n" + prompt
+            )
+        payload = {
+            "urls": [url[:-2] if url.endswith("/*") else url for url in urls],
+            "prompt": agent_prompt,
+            "maxCredits": max_credits,
+        }
+        if not wildcard:
+            payload["strictConstrainToURLs"] = True
+        r = requests.post(f"{BASE_V2}/agent", headers=HEADERS, timeout=30, json=payload)
+        if r.status_code != 200:
+            die(f"Extract Agent failed to start ({r.status_code}): {r.text}")
+        job = r.json().get("id")
+        if not job:
+            die("Extract Agent returned no job ID")
+        deadline = time.monotonic() + 300
+        while time.monotonic() < deadline:
+            response = requests.get(f"{BASE_V2}/agent/{job}", headers=HEADERS, timeout=30)
+            if response.status_code != 200:
+                die(f"Extract Agent status failed ({response.status_code}, job {job}): {response.text}")
+            result = response.json()
+            status = result.get("status")
+            if status == "completed":
+                data = result.get("data")
+                if data is None:
+                    die(f"Extract Agent returned no structured data (job {job})")
+                break
+            if status != "processing":
+                die(f"Extract Agent ended with status {status!r} (job {job}): {result.get('error', '')}")
+            time.sleep(2)
+        else:
+            die(f"Stopped waiting for Extract Agent (job {job}); check status before retrying")
 
+    # Retain JSON stdout for both the default and legacy markdown flag.
+    print(json.dumps(data, indent=2, ensure_ascii=False))
     return data
 
 
@@ -455,6 +497,7 @@ def main():
     p_extract.add_argument("-p", "--prompt", required=True, help="Extraction prompt")
     p_extract.add_argument("-f", "--format", choices=["markdown", "json"], default="json")
     p_extract.add_argument("-o", "--output", help="Save to file")
+    p_extract.add_argument("--max-credits", type=int, help="Required spend cap for multi-URL or wildcard extraction")
 
     # map
     p_map = sub.add_parser("map", help="Get all URLs from a site")
@@ -521,7 +564,7 @@ def main():
         elif args.command == "scrape":
             scrape(args.url, args.format)
         elif args.command == "extract":
-            extract(args.urls, args.prompt, args.format)
+            extract(args.urls, args.prompt, args.format, max_credits=args.max_credits)
         elif args.command == "map":
             map_site(args.url, args.limit)
         elif args.command == "tools":
