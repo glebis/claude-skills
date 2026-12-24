@@ -1,3 +1,4 @@
+<img width="1133" height="1600" alt="91c9a3ec-bbd6-48d9-93fc-8ab87fe44662" src="https://github.com/user-attachments/assets/caa795fc-f706-4f4e-b064-54616d336a9b" />
 ---
 name: pdf-generation
 description: Professional PDF generation from markdown using Pandoc with Eisvogel template and EB Garamond fonts. Use when converting markdown to PDF, creating white papers, research documents, marketing materials, or technical documentation. Supports both English and Russian documents with professional typography and color-coded themes. Mobile-optimized layout (6x9) by default for Telegram bot context, desktop/print layout (A4) for other contexts.
