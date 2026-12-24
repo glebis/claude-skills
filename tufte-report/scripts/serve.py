@@ -1,90 +1,87 @@
 #!/usr/bin/env python3
-"""Zero-dependency live-reload server for Tufte reports."""
-import http.server, hashlib, os, sys, threading, time, webbrowser, socket, base64
+"""Live-reload preview for a Tufte report. Python standard library only.
+
+    serve.py report.html [--port 8042] [--no-open]
+"""
+import argparse
+import http.server
+import os
+import sys
+import webbrowser
+from functools import partial
 from pathlib import Path
 
-PORT = int(os.environ.get("TUFTE_PORT", 8042))
-WS_PORT = PORT + 1
+RELOAD = b"""<script>
+(function () {
+  var seen = null, key = "_tufte_scroll", y = sessionStorage.getItem(key);
+  if (y) { addEventListener("load", function () { scrollTo(0, +y); }); sessionStorage.removeItem(key); }
+  setInterval(function () {
+    fetch("/__version", { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : null; }).then(function (v) {
+      if (v && seen && v !== seen) { sessionStorage.setItem(key, scrollY); location.reload(); }
+      seen = v || seen;
+    }).catch(function () {});  // server stopped: leave the page as it is
+  }, 700);
+})();
+</script>"""
 
-INJECT = f'''<script>
-(function(){{
-  var ws=new WebSocket("ws://localhost:{WS_PORT}");
-  ws.onmessage=function(e){{if(e.data==="reload"){{var y=window.scrollY;sessionStorage.setItem("_ts",y);location.reload()}}}};
-  ws.onclose=function(){{setTimeout(function(){{location.reload()}},2000)}};
-  window.addEventListener("load",function(){{var y=sessionStorage.getItem("_ts");if(y){{window.scrollTo(0,parseInt(y));sessionStorage.removeItem("_ts")}}}});
-}})();
-</script>'''
-
-_html_path = None
 
 class Handler(http.server.SimpleHTTPRequestHandler):
-    def do_GET(self):
-        if self.path in ("/", f"/{_html_path.name}"):
-            content = _html_path.read_text()
-            content = content.replace("</body>", INJECT + "</body>")
-            data = content.encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", len(data))
-            self.end_headers()
-            self.wfile.write(data)
-        else:
-            super().do_GET()
-    def log_message(self, fmt, *args): pass
+    def __init__(self, *args, report, **kwargs):
+        self.report = report
+        super().__init__(*args, directory=str(report.parent), **kwargs)
 
-def ws_server():
-    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    srv.bind(("localhost", WS_PORT))
-    srv.listen(5)
-    clients = []
-    def accept_loop():
-        while True:
-            conn, _ = srv.accept()
-            data = conn.recv(4096).decode()
-            key = ""
-            for line in data.split("\r\n"):
-                if line.startswith("Sec-WebSocket-Key:"):
-                    key = line.split(": ", 1)[1].strip()
-            accept = base64.b64encode(
-                hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-5AB5DC11650A").encode()).digest()
-            ).decode()
-            conn.send(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n".encode())
-            clients.append(conn)
-    threading.Thread(target=accept_loop, daemon=True).start()
-    last = hashlib.md5(_html_path.read_bytes()).hexdigest()
-    while True:
-        time.sleep(0.5)
+    def do_GET(self):
+        path = self.path.split("?")[0]
         try:
-            cur = hashlib.md5(_html_path.read_bytes()).hexdigest()
-        except FileNotFoundError:
-            continue
-        if cur != last:
-            last = cur
-            frame = b"\x81" + bytes([len(b"reload")]) + b"reload"
-            dead = []
-            for c in clients:
-                try: c.send(frame)
-                except Exception: dead.append(c)
-            for c in dead: clients.remove(c)
-            print(f"  ↻ reloaded ({time.strftime('%H:%M:%S')})")
+            if path == "/__version":
+                stat = self.report.stat()
+                return self.reply(f"{stat.st_mtime_ns}-{stat.st_size}".encode(), "text/plain")
+            if path == "/":
+                return self.reply(self.report.read_bytes().replace(b"</body>", RELOAD + b"</body>"), "text/html; charset=utf-8")
+        except FileNotFoundError:  # mid-save
+            return self.send_error(503)
+        super().do_GET()
+
+    def list_directory(self, path):
+        self.send_error(404)
+
+    def reply(self, body, kind):
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+def make_server(report, port):
+    return http.server.ThreadingHTTPServer(("127.0.0.1", port), partial(Handler, report=Path(report).resolve()))
+
 
 def main():
-    global _html_path
-    if len(sys.argv) < 2:
-        print("Usage: serve.py <report.html>"); sys.exit(1)
-    _html_path = Path(sys.argv[1]).resolve()
-    if not _html_path.exists():
-        print(f"Not found: {_html_path}"); sys.exit(1)
-    os.chdir(_html_path.parent)
-    threading.Thread(target=ws_server, daemon=True).start()
-    server = http.server.HTTPServer(("localhost", PORT), Handler)
-    url = f"http://localhost:{PORT}/"
-    print(f"  Serving {_html_path.name} on {url}")
-    print(f"  Watching for changes... (Ctrl+C to stop)")
-    webbrowser.open(url)
-    try: server.serve_forever()
-    except KeyboardInterrupt: print("\n  Stopped.")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("report", type=Path)
+    ap.add_argument("--port", type=int, default=int(os.environ.get("TUFTE_PORT", 8042)))
+    ap.add_argument("--no-open", action="store_true")
+    args = ap.parse_args()
+    if not args.report.is_file():
+        sys.exit(f"Not found: {args.report}")
+    try:
+        server = make_server(args.report, args.port)
+    except OSError as e:
+        sys.exit(f"Cannot use port {args.port}: {e}. Try --port.")
+    url = f"http://127.0.0.1:{server.server_port}/"
+    print(f"Serving {args.report.name} on {url} (Ctrl+C to stop)", flush=True)
+    if not args.no_open:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
 
 if __name__ == "__main__":
     main()

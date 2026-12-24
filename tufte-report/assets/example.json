@@ -1,0 +1,54 @@
+{
+  "meta": {
+    "title": "Three months of sleep",
+    "subtitle": "January to March 2026",
+    "question": "Is my deep sleep getting worse?",
+    "notice": "**Illustrative data.** These numbers are invented to show the report format.",
+    "generated": "2026-04-01",
+    "sources": ["Invented sleep log", "Invented step counts"],
+    "lede": ["Deep sleep fell from **1.3 to 1.0 hours** a night over twelve weeks, while REM barely moved. The drop is gradual, and no single week stands out as unusual."]
+  },
+  "kpis": [
+    {"label": "Deep sleep", "value": "1.0", "unit": "h", "trend": -0.23, "trend_basis": "since week 1", "good": "up", "status": "red", "context": "Alert below 1.1 h", "sparkline": [1.3, 1.28, 1.25, 1.27, 1.2, 1.18, 1.19, 1.12, 1.1, 1.08, 1.04, 1.0]},
+    {"label": "REM", "value": 1.5, "unit": "h", "trend": 0, "trend_basis": "since week 1", "good": "up", "status": "green", "context": "OK above 1.4 h", "sparkline": [1.5, 1.4, 1.5, 1.6, 1.5, 1.5, 1.4, 1.5, 1.6, 1.5, 1.5, 1.5]},
+    {"label": "Steps", "value": 6200, "trend": -0.24, "trend_basis": "since week 1", "good": "up", "status": "amber", "context": "Watch below 7,000", "sparkline": [8200, 8100, null, 7900, 7600, 7700, 7200, 7000, 6900, 6500, 6400, 6200]}
+  ],
+  "sections": [
+    {"id": "sleep", "title": "Sleep stages", "state_line": "Deep sleep is down **23%**. REM is flat.", "blocks": [
+      {"type": "trend-chart", "caption": "Average hours per night. Week of 19 January was not recorded.", "data": {
+        "labels": ["2026-01-05", "2026-01-12", "2026-01-19", "2026-01-26", "2026-02-02", "2026-02-09", "2026-02-16", "2026-02-23", "2026-03-02", "2026-03-09", "2026-03-16", "2026-03-23"],
+        "y_label": "hours per night",
+        "datasets": [
+          {"label": "Deep", "values": [1.3, 1.28, null, 1.27, 1.2, 1.18, 1.19, 1.12, 1.1, 1.08, 1.04, 1.0]},
+          {"label": "REM", "values": [1.5, 1.4, null, 1.6, 1.5, 1.5, 1.4, 1.5, 1.6, 1.5, 1.5, 1.5]}]}},
+      {"type": "narrative", "data": {"style": "aside", "title": "Reading the gap", "content": "**The gap is real.** The tracker was off for a week, so the line breaks there.\n\n**The fall is steady.** Deep sleep loses about 0.03 hours a week."}},
+      {"type": "data-table", "caption": "First and last week", "data": {
+        "columns": [{"key": "m", "header": "Measure"}, {"key": "a", "header": "Week 1", "type": "number"}, {"key": "b", "header": "Week 12", "type": "number"}, {"key": "s", "header": "Shape", "type": "sparkline"}, {"key": "d", "header": "Decision", "type": "status"}],
+        "hide_on_mobile": ["a"],
+        "rows": [
+          {"m": "Deep sleep, h", "a": 1.3, "b": "1.0", "s": [1.3, 1.25, 1.2, 1.1, 1.0], "d": {"status": "red", "text": "Change bedtime"}, "highlight": true},
+          {"m": "REM, h", "a": 1.5, "b": 1.5, "s": [1.5, 1.4, 1.6, 1.5, 1.5], "d": {"status": "green", "text": "Leave alone"}}]}}
+    ]},
+    {"id": "control", "title": "Resting heart rate", "state_line": "One week of twelve was unusual.", "blocks": [
+      {"type": "control-chart", "caption": "Weekly resting heart rate with three-sigma limits", "data": {
+        "labels": ["W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12"], "y_label": "beats per minute",
+        "values": [54, 55, 54, 53, 55, 54, 55, 54, 62, 54, 53, 54], "baseline_points": 8}},
+      {"type": "narrative", "data": {"style": "flyout", "title": "How the limits work", "content": "The limits come from the first eight weeks. A point inside them is ordinary week-to-week variation, even when it is below the mean."}},
+      {"type": "dot-plot", "caption": "Average resting heart rate by weekday", "data": {"value_label": "beats per minute", "reference_label": "previous quarter", "min": 50, "max": 60, "rows": [
+        {"label": "Weekdays", "value": 55.2, "reference": 54.1}, {"label": "Weekends", "value": 53.4, "reference": 53.9}]}}
+    ]},
+    {"id": "movement", "title": "Movement", "state_line": "Steps fell in three of four places.", "blocks": [
+      {"type": "small-multiples", "caption": "Weekly average steps by place", "data": {"y_label": "Steps per day", "labels": ["Jan", "Feb", "Mar"], "panels": [
+        {"title": "Commute", "values": [3000, 2500, 1900]}, {"title": "Park", "values": [2600, 2300, 2100]}, {"title": "Shops", "values": [1400, 1200, 1000]}, {"title": "Home", "values": [1200, 1200, 1200]}]}},
+      {"type": "narrative", "data": {"content": "The commute accounts for most of the fall."}},
+      {"type": "strip-chart", "caption": "Steps lost since January", "data": {"value_label": "Steps per day", "rows": [
+        {"label": "Commute", "value": 1100, "note": "two more days at home"}, {"label": "Park", "value": 500}, {"label": "Shops", "value": 400}, {"label": "Home", "value": 0}]}}
+    ]},
+    {"id": "patterns", "title": "Patterns", "state_line": "Later screens go with less deep sleep.", "blocks": [
+      {"type": "heatmap", "caption": "Late screen time by weekday", "data": {"value_label": "Minutes after 22:00", "labels": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], "series": [
+        {"label": "Jan", "values": [10, 15, 12, 20, 35, 40, 18]}, {"label": "Feb", "values": [20, 22, null, 30, 45, 50, 25]}, {"label": "Mar", "values": [30, 35, 32, 40, 60, 55, 38]}]}},
+      {"type": "narrative", "data": {"content": "This is an association in one person's log. It does not show that screens caused the change."}},
+      {"type": "correlation-matrix", "caption": "Pearson correlations, nightly values, n = 77", "data": {"variables": ["Screen", "Steps", "Deep sleep"], "matrix": [[1, -0.31, -0.45], [-0.31, 1, 0.28], [-0.45, 0.28, 1]]}}
+    ]}
+  ]
+}

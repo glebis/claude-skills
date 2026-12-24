@@ -241,7 +241,7 @@
     {
       "name": "tufte-report",
       "source": "./tufte-report",
-      "description": "Create Tufte-inspired data reports and infographic dashboards as standalone HTML files. Uses EB Garamond for text, Monas"
+      "description": "Render data and narrative as a standalone Tufte-style HTML report with sparklines, charts, tables and side notes."
     },
     {
       "name": "vision-bench",
