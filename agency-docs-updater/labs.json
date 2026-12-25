@@ -143,5 +143,42 @@
       "Delta"
     ],
     "_note": "Sunday advanced group of Goal-Driven AI 01 (7 meetings, 18 Oct – 29 Nov 2026). Created 2026-10-18."
+  },
+  "practicum-video": {
+    "site_slug": "practicum-video",
+    "meetings_dir": "content/docs/practicum-video/meetings",
+    "page_url": "/practicum-video/meetings/{meeting}",
+    "playlist": "Практикум: От интерфейса к видео",
+    "lang": "ru",
+    "thumbnail_style": "brand",
+    "brand": "goal-driven-ai",
+    "cover_formats": "youtube,og",
+    "cover_label": "Практикум · {meeting}",
+    "preserve_placeholder_frontmatter": true,
+    "vault_names": [
+      "practicum-video-{lab}",
+      "от-интерфейса-к-видео-практикум"
+    ],
+    "asr_glossary": [
+      "Goal-Driven AI",
+      "Claude Code",
+      "Codex",
+      "Wispr Flow",
+      "Ollama",
+      "Pi",
+      "MCP",
+      "Obsidian",
+      "Raea",
+      "Hyperframes",
+      "Remotion",
+      "Figma",
+      "Tailwind",
+      "Playwright",
+      "Remotion",
+      "GSAP",
+      "Manrope",
+      "EB Garamond"
+    ],
+    "_note": "Two-session practicum 26.11 + 03.12.2026. Registered 2026-11-26 per owner decision."
   }
 }
