@@ -1,0 +1,12 @@
+{
+  "_comment": "Reviewers compared in the evaluation. base = entry in ../agents.json that supplies command, effort and mode. pool = shared limit on parallel runs. All run at effort high.",
+  "_prices": "US dollars per million tokens, list prices on 2026-12-26 (OpenRouter; Claude: Anthropic, cache writes at the one-hour rate). Subscriptions do not charge these; they make reviewers comparable.",
+  "pools": {"claude": 3, "ollama": 3, "gemini": 4},
+  "reviewers": {
+    "opus": {"base": "claude", "pool": "claude", "price": {"fresh": 4, "cached": 0.2, "output": 20, "written": 8}},
+    "deepseek": {"base": "pi", "pool": "ollama", "price": {"fresh": 0.02, "cached": 0.018, "output": 0.1}},
+    "kimi": {"base": "pi", "pool": "ollama", "model": "eval-ollama/kimi-k3:cloud", "extension": "pi-kimi.ts", "price": {"fresh": 0.192, "cached": 0.182, "output": 15.9}},
+    "helium": {"base": "antigravity", "pool": "gemini", "price": {"fresh": 1.5, "cached": 0.075, "output": 7.5}},
+    "neon": {"base": "antigravity", "pool": "gemini", "model": "gemini-4-neon", "price": {"fresh": 3, "cached": 0.15, "output": 15}}
+  }
+}

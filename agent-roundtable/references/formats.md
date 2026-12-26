@@ -8,7 +8,7 @@ Pick by the shape of the question, not by habit. State the choice and the reason
 | Feature spanning several modules, or "what's wrong with X?" | panel | 2–3 | 3 |
 | Spec or design before code; scope or premise unclear | roles | 3–4 | 3 |
 | Security- or data-loss-sensitive change | panel + `qa` role agent | 3 | 3, `--min-rounds 3` |
-| User wants it fast and cheap | pingpong | codex + cmd | 2 |
+| User wants it fast and cheap | pingpong | claude + pi | 2 |
 
 ## How each format runs
 
@@ -26,6 +26,6 @@ Pick by the shape of the question, not by habit. State the choice and the reason
 
 ## Transport and failure semantics
 
-Default codex to native-resume headless with a read-only sandbox, and cmd/claude to ACP. Both transports preserve completed context; recovery uses explicit native IDs, never the latest shared-cwd session. Select agents only after acceptance tests pass and prompt-level doctor checks succeed; doctor makes real model calls. Live native-resume behavior remains unverified until exercised.
+Default codex (read-only sandbox) and pi (read-only tools) to native-resume headless, and cmd/claude/antigravity to ACP. Both transports preserve completed context; recovery uses explicit native IDs, never the latest shared-cwd session. Select agents only after acceptance tests pass and prompt-level doctor checks succeed; doctor makes real model calls. Live native-resume behavior remains unverified until exercised.
 
-A restarted, switched or dropped participant makes the result degraded. Retain dropped participants’ objections in the synthesis; never present agreement among survivors as full consensus. Recovery allowances are lifetime limits, independent of format or round count (see SKILL.md).
+A switched or dropped participant makes the result degraded; a restart on the same transport does not, but report it. Retain dropped participants’ objections in the synthesis; never present agreement among survivors as full consensus. Recovery allowances are lifetime limits, independent of format or round count (see SKILL.md).

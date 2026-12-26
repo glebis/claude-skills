@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { setup, loadModelConfig, withModelConfig, parseModelSelections, configPath } from './setup.mjs';
+import { setup, loadModelConfig, withModelConfig, parseModelSelections, configPath, aliasWarning } from './setup.mjs';
 import { AcpAgent } from './acp-agent.mjs';
 const temp = () => mkdtempSync(join(tmpdir(), 'roundtable-setup-test-'));
 const catalog = { supported: true, configId: 'model', currentModel: 'fast', models: [{ id: 'fast', name: 'Fast' }, { id: 'deep', name: 'Deep' }] };
@@ -84,4 +84,39 @@ test('selection parser and config reject duplicates, unknown agents and invalid 
   assert.throws(() => withModelConfig({}, { agents: { missing: { model: 'deep' } } }), /unknown agent/);
   const cwd = temp(); writeFileSync(configPath(cwd), JSON.stringify({ version: 2, agents: {} }));
   assert.throws(() => loadModelConfig(cwd), /Invalid model configuration/);
+});
+
+test('registry pins survive a cleared model choice, config can override effort, and bad effort is rejected', () => {
+  const registry = { a: { model: 'exact-1', effort: 'high' } };
+  const merged = agent => withModelConfig(registry, { agents: { a: agent } }).a;
+  assert.equal(merged({ model: null }).model, 'exact-1'); assert.equal(merged({ model: null }).effort, 'high');
+  assert.equal(merged({ model: 'exact-2', effort: 'max' }).model, 'exact-2'); assert.equal(merged({ effort: 'max' }).effort, 'max');
+  const cwd = temp(); writeFileSync(configPath(cwd), JSON.stringify({ version: 1, agents: { a: { effort: 'extreme' } } }));
+  assert.throws(() => loadModelConfig(cwd), /Invalid model or effort/);
+});
+test('choosing a model keeps a saved effort and warns about an alias', async () => {
+  const cwd = temp(), f = fake({ a: { modelAliases: ['deep'] } });
+  writeFileSync(configPath(cwd), JSON.stringify({ version: 1, agents: { a: { effort: 'max' } } }));
+  const report = await setup({ ids: ['a'], cwd, selections: { a: 'deep' } }, f.deps);
+  assert.deepEqual(loadModelConfig(cwd).agents.a, { model: 'deep', modelConfigId: 'model', effort: 'max' });
+  assert.match(report.warnings[0], /alias/);
+});
+test('the shipped registry pins Claude to an exact model, high effort and an asking mode', () => {
+  const { claude } = JSON.parse(readFileSync(new URL('../agents.json', import.meta.url), 'utf8'));
+  assert.equal(claude.model, 'claude-opus-5-6'); assert.equal(claude.effort, 'high'); assert.equal(claude.mode, 'default');
+  assert.equal(aliasWarning('claude', claude), null);
+  for (const model of ['opus', 'opus[1m]', 'default']) assert.match(aliasWarning('claude', { ...claude, model }), /exact model ID/);
+});
+
+test('the shipped registry keeps pi to read-only tools and pins Antigravity to Helium in an asking mode', () => {
+  const { pi, antigravity } = JSON.parse(readFileSync(new URL('../agents.json', import.meta.url), 'utf8'));
+  for (const argv of [pi.headless.start, pi.headless.resume]) {
+    assert.equal(argv[argv.indexOf('--tools') + 1], 'read,grep,find,ls');
+    assert.ok(['--no-extensions', '--no-mcp'].every(flag => argv.includes(flag)));
+  }
+  const extension = readFileSync(new URL('./pi-ollama.ts', import.meta.url), 'utf8');
+  const [provider, id] = pi.model.split('/');
+  assert.ok(extension.includes(`registerProvider("${provider}"`) && extension.includes(`id: "${id}"`), 'agents.json and pi-ollama.ts must name the same model');
+  assert.match(extension, /reasoning: true/);
+  assert.equal(antigravity.model, 'gemini-helium'); assert.equal(antigravity.mode, 'default');
 });

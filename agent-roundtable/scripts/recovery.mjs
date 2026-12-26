@@ -28,6 +28,7 @@ export class Participant {
     this.bootstrap = this.state.transport === 'acp' && this.history.length > 0;
     this.state.ok = true;
     this.state.model = this.agent.model ?? null;
+    this.state.effort = this.agent.effort ?? null;
     this.update();
   }
   async fail(error, phase) {
@@ -107,6 +108,7 @@ export class Participant {
           this.state.stopReason = result.stopReason;
           this.state.nativeSessionId = this.agent.nativeSessionId ?? null;
           this.state.model = this.agent.model ?? null;
+          this.state.effort = this.agent.effort ?? null;
           this.update();
           return result;
         } catch (error) {

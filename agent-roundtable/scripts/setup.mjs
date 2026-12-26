@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline/promises';
 import { AcpAgent } from './acp-agent.mjs';
 import { atomicWrite } from './safeguards.mjs';
 
+export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export const configPath = (cwd, path) => path ? resolve(cwd, path) : join(resolve(cwd), '.roundtable.json');
 export function loadModelConfig(cwd, path) {
   const file = configPath(cwd, path);
@@ -16,7 +17,8 @@ export function loadModelConfig(cwd, path) {
   for (const [id, value] of Object.entries(config.agents)) {
     if (!/^[a-zA-Z0-9_-]+$/.test(id) || !value || typeof value !== 'object' || Array.isArray(value) ||
       ![null, undefined].includes(value.model) && (typeof value.model !== 'string' || !value.model.trim()) ||
-      value.modelConfigId !== undefined && (typeof value.modelConfigId !== 'string' || !value.modelConfigId.trim())) throw new Error(`Invalid model selection for ${id}`);
+      value.effort !== undefined && !EFFORT_LEVELS.includes(value.effort) ||
+      value.modelConfigId !== undefined && (typeof value.modelConfigId !== 'string' || !value.modelConfigId.trim())) throw new Error(`Invalid model or effort selection for ${id}`);
   }
   return config;
 }
@@ -24,9 +26,17 @@ export function withModelConfig(registry, config) {
   const result = { ...registry };
   for (const [id, selection] of Object.entries(config.agents)) {
     if (!Object.hasOwn(registry, id) || id.startsWith('_')) throw new Error(`Model configuration names unknown agent: ${id}`);
-    result[id] = { ...registry[id], model: selection.model ?? undefined, modelConfigId: selection.modelConfigId };
+    // A cleared or absent choice falls back to the registry's own pin, if any.
+    result[id] = { ...registry[id], model: selection.model ?? registry[id].model, modelConfigId: selection.modelConfigId ?? registry[id].modelConfigId,
+      effort: selection.effort ?? registry[id].effort };
   }
   return result;
+}
+// An alias can name a different model on each transport, so a fallback from ACP
+// to headless could change the model in the middle of a debate.
+export function aliasWarning(id, cfg) {
+  if (!cfg.model || !cfg.modelAliases?.includes(cfg.model.replace(/\[.*\]$/, ''))) return null;
+  return `${id}: model "${cfg.model}" is an alias and may resolve differently on ACP and headless; use an exact model ID`;
 }
 export function parseModelSelections(text) {
   if (!text) return {};
@@ -54,14 +64,14 @@ export async function setup({ ids, cwd, path, selections = {}, interactive = fal
   for (const id of ids) {
     signal?.throwIfAborted();
     const cfg = { ...registry[id] };
-    delete cfg.model;
+    delete cfg.model; delete cfg.effort; // show what the agent itself advertises
     cfg.modelConfigId = existing.agents[id]?.modelConfigId ?? cfg.modelConfigId;
     const agent = createAgent ? createAgent(id, cfg) : new AcpAgent(id, cfg, cwd);
     const abort = () => { void agent.close().catch(() => {}); };
     signal?.addEventListener('abort', abort, { once: true });
     try {
       signal?.throwIfAborted(); await agent.start(); signal?.throwIfAborted();
-      agents[id] = { ...agent.getModelCatalog(), savedModel: config.agents[id]?.model ?? null };
+      agents[id] = { ...agent.getModelCatalog(), savedModel: config.agents[id]?.model ?? null, pinnedModel: registry[id].model ?? null };
     } catch (error) {
       if (signal?.aborted) throw error;
       agents[id] = { supported: false, models: [], currentModel: null, configId: null, error: error.message };
@@ -75,12 +85,14 @@ export async function setup({ ids, cwd, path, selections = {}, interactive = fal
   for (const [id, model] of Object.entries(changes)) {
     const catalog = agents[id];
     if (model !== null && (catalog.error || !catalog.supported || !catalog.models.some(option => option.id === model))) throw new Error(`${id}: model ${JSON.stringify(model)} was not advertised by ACP${catalog.error ? ` (${catalog.error})` : ''}; configuration unchanged`);
-    config.agents[id] = model === null ? { model: null } : { model, modelConfigId: catalog.configId };
+    const { effort } = config.agents[id] ?? {}; // a model choice must not drop a saved effort
+    config.agents[id] = { ...(model === null ? { model: null } : { model, modelConfigId: catalog.configId }), ...(effort ? { effort } : {}) };
   }
   signal?.throwIfAborted();
   const saved = Object.keys(changes).length > 0;
   if (saved) atomicWrite(file, JSON.stringify(config, null, 2) + '\n');
-  return { configPath: file, saved, agents, configuration: config, note: 'Discovery only: no model prompt sent. Live inference and native-resume behavior are not verified by setup.' };
+  const warnings = Object.entries(changes).map(([id, model]) => aliasWarning(id, { ...registry[id], model })).filter(Boolean);
+  return { configPath: file, saved, agents, configuration: config, warnings, note: 'Discovery only: no model prompt sent. Live inference and native-resume behavior are not verified by setup.' };
 }
 async function terminalChooser(id, catalog, { signal }) {
   const rl = createInterface({ input: process.stdin, output: process.stderr });

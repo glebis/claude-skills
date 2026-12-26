@@ -16,8 +16,11 @@ export class AcpAgent {
 
   async startSession() {
     if (this.unusable) throw new Error(`${this.id} closed`);
+    if (!this.cfg.acp) throw new Error(`${this.id} has no ACP command`);
     const [cmd, ...args] = this.cfg.acp;
-    this.proc = spawn(cmd, args, { cwd: this.cwd, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+    // Some adapters list an exact model ID only when it is also the launch model.
+    const env = this.cfg.modelEnv && this.cfg.model ? { ...process.env, [this.cfg.modelEnv]: this.cfg.model } : process.env;
+    this.proc = spawn(cmd, args, { cwd: this.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
     this.stderr = '';
     this.proc.stdin.on('error', () => {}); // connection reports stream failures
     this.proc.stderr.on('data', d => { this.stderr = (this.stderr + d).slice(-4000); });
@@ -46,12 +49,32 @@ export class AcpAgent {
     }
     if (this.unusable) { this.session.dispose(); throw new Error(`${this.id} closed during session creation`); }
     this.updateConfigOptions(this.session.newSessionResponse.configOptions ?? []);
+    // Model first: switching it can reset the effort level. Every pin must be
+    // confirmed before a prompt, so inherited user settings never decide it.
     if (this.cfg.model !== undefined) await this.setModel(this.cfg.model);
+    if (this.cfg.effort !== undefined) await this.setPinned('effort', this.cfg.effort);
+    if (this.cfg.mode !== undefined) await this.setPinned('mode', this.cfg.mode);
   }
 
   updateConfigOptions(configOptions) {
     this.configOptions = configOptions ?? [];
     this.model = this.getModelCatalog().currentModel;
+    this.effort = this.findOption('effort')?.currentValue ?? null;
+    this.mode = this.findOption('mode')?.currentValue ?? null;
+  }
+
+  findOption(name) {
+    const category = { effort: 'thought_level', mode: 'mode' }[name];
+    const selects = (this.configOptions ?? []).filter(option => option.type === 'select' || option.kind === 'select');
+    return selects.find(option => option.id === name) ?? selects.find(option => option.category === category);
+  }
+
+  async setPinned(name, value) {
+    const option = this.findOption(name);
+    if (!option) throw new Error(`${this.id} does not advertise ACP ${name} selection`);
+    const values = option.options.flatMap(entry => Array.isArray(entry.options) ? entry.options : [entry]).map(entry => entry.value);
+    if (!values.includes(value)) throw new Error(`${this.id} unsupported ${name}: ${value}`);
+    await this.setConfigOption(option.id, value, name);
   }
 
   getModelCatalog() {
@@ -71,15 +94,20 @@ export class AcpAgent {
     const catalog = this.getModelCatalog();
     if (!catalog.supported) throw new Error(`${this.id} does not advertise ACP model selection`);
     if (typeof model !== 'string' || !catalog.models.some(option => option.id === model)) throw new Error(`${this.id} unsupported model: ${model}`);
+    await this.setConfigOption(catalog.configId, model, 'model');
+    return this.getModelCatalog();
+  }
+
+  // `name` is also the field on this agent that holds the effective value.
+  async setConfigOption(configId, value, name) {
     this.configuring = true;
     try {
       const response = await withTimeout(this.conn.agent.request(acp.methods.agent.session.setConfigOption, {
-        sessionId: this.session.sessionId, configId: catalog.configId, value: model,
-      }), this.options.initializeMs ?? 60_000, `${this.id} model selection`);
-      if (this.unusable) throw new Error(`${this.id} closed during model selection`);
+        sessionId: this.session.sessionId, configId, value,
+      }), this.options.initializeMs ?? 60_000, `${this.id} ${name} selection`);
+      if (this.unusable) throw new Error(`${this.id} closed during ${name} selection`);
       this.updateConfigOptions(response.configOptions);
-      if (this.model !== model) throw new Error(`${this.id} model selection mismatch: requested ${model}, received ${this.model}`);
-      return this.getModelCatalog();
+      if (this[name] !== value) throw new Error(`${this.id} ${name} selection mismatch: requested ${value}, received ${this[name]}`);
     } catch (error) {
       // A timed-out or mismatched selection leaves effective configuration uncertain.
       await this.close();
@@ -100,7 +128,7 @@ export class AcpAgent {
     this.busy = true;
     const done = this.session.prompt(prompt);
     done.catch(() => {}); // SDK forwards rejection to the same collector queue
-    let partialText = '';
+    let partialText = '', messageId = null, toolSinceText = false;
     const collect = (async () => {
       for (;;) {
         const message = await this.session.nextUpdate();
@@ -109,8 +137,18 @@ export class AcpAgent {
           return { text: partialText, stopReason: message.stopReason };
         }
         const u = message.update;
-        if (u.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text') partialText += u.content.text;
-        else if (u.sessionUpdate === 'tool_call') this.log(`${this.id} tool ${u.kind ?? ''} ${u.title ?? ''}`);
+        if (u.sessionUpdate === 'agent_message_chunk' && u.content?.type === 'text') {
+          // Chunks of one message join as they are. A new message starts on its own
+          // line, or a status fence glued to earlier narration would not parse.
+          const newMessage = toolSinceText || (messageId && u.messageId && u.messageId !== messageId);
+          if (newMessage && partialText && !partialText.endsWith('\n')) partialText += '\n\n';
+          partialText += u.content.text;
+          messageId = u.messageId ?? messageId;
+          toolSinceText = false;
+        } else if (u.sessionUpdate === 'tool_call') {
+          toolSinceText = true;
+          this.log(`${this.id} tool ${u.kind ?? ''} ${u.title ?? ''}`);
+        }
       }
     })();
     this.collect = collect;

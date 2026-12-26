@@ -1,0 +1,1003 @@
+{
+  "_comment": "Real bugs: each task shows the merged change that introduced a bug later fixed in \"fix\". Sources are downloaded by fetch-real.mjs, never stored here.",
+  "tasks": [
+    {
+      "id": "R01",
+      "type": "real",
+      "round": 1,
+      "lang": "Python",
+      "repo": "BerriAI/litellm",
+      "license": "NOASSERTION",
+      "commit": "45d250c906dda14495a2d417b0cc97025022094e",
+      "parent": "af4611050e185eb0e24fef1c4f1d22e4f3b48441",
+      "pr": 60934,
+      "title": "fix(proxy-cli): have --test move past a listed model that answers streaming requests only",
+      "description": "## Description\n\nRunning `litellm --test` without `--model` started failing with a 400 when the proxy lists one of Together's streaming-only Qwen models ahead of a working chat model, because #60293 moved those models' removal date forward and the test stopped skipping them as retired. The test now moves on to the next listed model when the one it tried refuses non-streaming requests, so it passes again as it did before that PR\n\nFixes a regression from #60293\n\n## Caveats\n\n### Low\n\n- `make check-light` could not finish locally: its Rust install step failed on a crate outside this diff, so `ruff check`, `ruff format --check` and basedpyright ran on the touched files and the PR's own lint checks are the gate\n- A proxy that lists only streaming-only models still fails `--test`, as on base once the date passes\n\n<details>\n<summary>Details</summary>\n\nLink to Devin session: (link)\nOpen in Devin Desktop: (link)\nRequested by: @mateo-berri\n\n## TLDR\n\nProblem this solves:\n\n- `litellm --test` picks the first listed chat model that is not retired\n- #60293 un-retired five streaming-only Together Qwen models until 2027-01-04\n- The first test request is non-streaming, so those models answer 400\n- `--test` exits 1 even when a working model is listed next\n\nHow it solves it:\n\n- `--test` keeps every non-retired listed chat model as a candidate, in order\n- A 400 whose `param` is `stream` moves it to the next candidate\n- The last candidate's error, and any other error, still fails the run\n- `--model` is unchanged: that one model is tried and its error is shown\n\n## Pre-Submission checklist\n\n- [x] I have added meaningful tests\n- [x] The handful of test files covering my change pass locally, e.g. `uv run pytest tests/unit/<your_test_file>.py -v`. Leave the suites (`make test-unit-*`, `make test-unit`) to CI: it finishes in ~15 minutes where a laptop takes an hour or more\n- [ ] My PR passes all required CI/CD checks (e.g., lint, schema.d.ts sync check, etc.)\n- [x] My PR's scope is as isolated as possible; it only solves 1 specific problem\n- [ ] Every automated review on my PR's latest commit has finished, and I have addressed or replied to each of its findings before requesting a maintainer review\n\n## Screenshots / Proof of Fix\n\nShared setup. Env vars: `TOGETHER_API_KEY`, `OPENAI_API_KEY`, `LITELLM_MASTER_KEY`, `LITELLM_LOCAL_MODEL_COST_MAP=True`. Each tree had its own Rust bridge built with `cargo build -p litellm-python-bridge --features extension-module`, since the bundled cost map is compiled into it\n\n`config.yaml`\n\n```yaml\nmodel_list:\n  - model_name: together_ai/Qwen/Qwen3.8-Flash\n    litellm_params:\n      model: together_ai/Qwen/Qwen3.8-Flash\n      api_key: os.environ/TOGETHER_API_KEY\n  - model_name: gpt-4o-mini\n    litellm_params:\n      model: openai/gpt-4o-mini\n      api_key: os.environ/OPENAI_API_KEY\n```\n\n1. `python -m litellm.proxy.proxy_cli --config config.yaml --port 4500 --num_workers 1`\n2. `python -m litellm.proxy.proxy_cli --test --port 4500; echo exit=$?`\n\n### Before\n\n#### Frozen base 8d5dbf3d97c\n\n```\nLiteLLM: Making a test ChatCompletions request to your proxy. Model=gpt-4o-mini\nexit=0\n```\n\n#### Frozen head 7de3649efc3 (#60293)\n\n```\nLiteLLM: Making a test ChatCompletions request to your proxy. Model=together_ai/Qwen/Qwen3.8-Flash\nError: POST (link) answered 400: {\"error\":{\"message\":\"litellm.BadRequestError: Together_aiException - This model only supports streaming. Set \\\"stream\\\": true. ...\",\"type\":\"invalid_request_error\",\"param\":\"stream\",\"code\":\"400\",\"provider_specific_fields\":{\"code\":\"streaming_required\"}}}\nexit=1\n```\n\n#### main c9388baa191\n\nSame output as the frozen head, `exit=1`\n\n### After (821d2ceecd4)\n\n```\nLiteLLM: Making a test ChatCompletions request to your proxy. Model=together_ai/Qwen/Qwen3.8-Flash\nLiteLLM: together_ai/Qwen/Qwen3.8-Flash answers streaming requests only, trying the next listed model\nLiteLLM: Making a test ChatCompletions request to your proxy. Model=gpt-4o-mini\n LiteLLM: Making a test ChatCompletions + streaming r equest to proxy. Model=gpt-4o-mini\nexit=0\n```\n\nRegression test: `uv run pytest tests/unit/proxy/test_proxy_cli.py -k streaming` gives 1 failed, 2 passed with the `proxy_cli.py` change removed and 3 passed with it. The whole file passes (340 passed)\n\n## Type\n\n🐛 Bug Fix\n✅ Test\n\n## Validation Suite\n\n- [ ] /gauntlet FAILED on 0b2a69f787ccbb2a2b52de582a08b70f4048a6ef\n\n  <details>\n\n  Nightly gauntlet ran at deep depth and returned **REFUTED** on `0b2a69f787ccbb2a2b52de582a08b70f4048a6ef`.\n\n  Confirmed findings: see report. Coverage gaps: see report.\n\n  [Nightly report (2026-12-23 PT)]((link)\n\n  </details>\n\n</details>",
+      "paths": [
+        "litellm/proxy/proxy_cli.py",
+        "litellm/proxy/*.py",
+        "tests/unit/proxy/test_proxy_cli.py"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 61292,
+        "commit": "5e0522160c24a00e88ba8a67ed62f05cea850a47",
+        "merged": "2026-12-24"
+      },
+      "key": [
+        {
+          "id": "R01a",
+          "severity": "major",
+          "what": "`_send_test_requests` sends a non-streaming request and then a streaming one inside the same try block, so `_refuses_non_streaming` (any 400 with param 'stream') also matches a refusal of the STREAMING request. That failure is hidden, the next model is tried, and `--test` can exit 0 although the first model's streaming is broken."
+        }
+      ]
+    },
+    {
+      "id": "R02",
+      "type": "real",
+      "round": 2,
+      "lang": "TypeScript",
+      "repo": "angular/angular",
+      "license": "MIT",
+      "commit": "439ff1bdf4f09604d2bdf73880831e123c7191fe",
+      "parent": "5e93e7dcebc5f4f9d919a5303aca9b2aac5bc9b8",
+      "pr": 71095,
+      "title": "refactor(compiler): remove img/video src attribute from the URL secur…",
+      "description": "…ity context.\r\n\r\nBrowsers are already blocking script execution on those attributes.",
+      "paths": [
+        "packages/core/src/render3",
+        "packages/core/src/sanitization",
+        "packages/compiler/src/schema",
+        "packages/core/test/acceptance/attributes_spec.ts",
+        "packages/core/test/acceptance/property_binding_spec.ts"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 71799,
+        "commit": "d0bef2c605358c87ca706ad49ceaa178be066acf",
+        "merged": "2026-11-04"
+      },
+      "key": [
+        {
+          "id": "R02a",
+          "severity": "blocker",
+          "what": "`unwrapImgVideoSrcValue` is also called for attribute bindings (`elementAttributeInternal`), so `[attr.src]=\"null\"` or undefined on img/video becomes '' and sets `src=\"\"` instead of removing the attribute. The browser then fires an error event."
+        }
+      ]
+    },
+    {
+      "id": "R03",
+      "type": "real",
+      "round": 2,
+      "lang": "Go",
+      "repo": "argoproj/argo-cd",
+      "license": "Apache-2.0",
+      "commit": "d631fcdfb4bf9ee15edcd72afa50e982b2980c8b",
+      "parent": "55aa4441306a80fde012e99a4cf16491d1486dda",
+      "pr": 26576,
+      "title": "fix: kustomize: ignore Components directories missing a kustomization file",
+      "description": "The `ignoreMissingComponents` switch for Kustomize Applications\ncurrently consider a Component specified in the Application spec as\npresent if the directory exists, which is not enough for kustomize\nitself, which needs a not empty kustomization.yml file (with 3 filenames\naccepted)\n\nThere is however some use cases where the directory exists, but not the\ncomponents: for instance, when using ApplicationSets, another file in\nthe directory can control the generation of an Application, even if it\ndoes not need modification with a Component.\n\nCheck that the kustomization file exists to make that workflow possible.\n\nWe don't check that the file is valid, though, as:\n1. This amount to reimplementing kustomize validation\n2. Silently skipping an invalid file is more surprising than just\n   skipping an absent one.\n\nFixes #24308\n\nThis should be backported to 3.0, 3.1, 3.2, and 3.3 (all releases where the ignoreMissingComponents feature is present) (I'm not sure which of those branches are supported though)\n\nChecklist:\n\n* [x] Either (a) I've created an [enhancement proposal]((link) and discussed it with the community, (b) this is a bug fix, or (c) this does not need to be in the release notes.\n* [x] The title of the PR states what changed and the related issues number (used for the release note).\n* [x] The title of the PR conforms to the [Title of the PR]((link)\n* [x] I've included \"Closes [ISSUE #]\" or \"Fixes [ISSUE #]\" in the description to automatically close the associated issue.\n* [ ] I've updated both the CLI and UI to expose my feature, or I plan to submit a second PR with them.\n* [x] Does this PR require documentation updates?\n* [x] I've updated documentation as required by this PR.\n* [x] I have signed off all my commits as required by [DCO]((link)\n* [x] I have written unit and/or e2e tests for my change. PRs without these are unlikely to be merged.\n* [ ] My build is green ([troubleshooting builds]((link)\n* [ ] My new feature complies with the [feature status]((link) guidelines.\n* [x] I have added a brief description of why this PR is necessary and/or what this PR solves.\n* [ ] Optional. My organization is added to USERS.md.\n* [x] Optional. For bug fixes, I've indicated what older releases this fix should be cherry-picked into (this may or may not happen depending on risk/complexity).",
+      "paths": [
+        "util/kustomize",
+        "docs/user-guide/kustomize.md"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 30910,
+        "commit": "46a38c4538c2d2c2ef6791a0e07f2b2304b17e73",
+        "merged": "2026-11-10"
+      },
+      "key": [
+        {
+          "id": "R03a",
+          "severity": "blocker",
+          "what": "`break component` leaves the outer loop over `opts.Components` after the first component with a kustomization file, so all later components are silently dropped. It should be `continue component`."
+        }
+      ]
+    },
+    {
+      "id": "R04",
+      "type": "real",
+      "round": 1,
+      "lang": "Rust",
+      "repo": "astral-sh/ruff",
+      "license": "MIT",
+      "commit": "987632a2c749a4dd9bfc6a6d666451c7d8eac147",
+      "parent": "f0d4bb4414903e4fdc03df1f2a6d3b78429f4945",
+      "pr": 23831,
+      "title": "[ty] Fix folding range classification of lines starting with `#`",
+      "description": "## Summary\r\n\r\nUse `Tokens` to get comment ranges over simply iterating over the file's lines to avoid misclassification of lines starting with `#` in multiline strings to be misclassified as comments. \r\n\r\nCloses (link)\r\n\r\n## Test plan\r\n\r\nAdded test",
+      "paths": [
+        "crates/ty_ide/src",
+        "crates/ruff_python_trivia/src"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 30893,
+        "commit": "c57d067157f1433447c7054eaa065e8f2a36c818",
+        "merged": "2026-11-24"
+      },
+      "key": [
+        {
+          "id": "R04a",
+          "severity": "blocker",
+          "what": "The comment ranges now start at the beginning of the line, so an indented `    # region` keeps its leading whitespace; `strip_prefix('#')` fails before trimming and indented region/endregion markers are no longer recognised (or excluded from comment blocks)."
+        }
+      ]
+    },
+    {
+      "id": "R05",
+      "type": "real",
+      "round": 2,
+      "lang": "Java",
+      "repo": "buildfarm/buildfarm",
+      "license": "Apache-2.0",
+      "commit": "b24ea7aa2d83c4f3906e30c81efc3e9375919c0a",
+      "parent": "37a2c6b4151cb4eadd5b80f6224c6900f0695029",
+      "pr": 2783,
+      "title": "Handle populate findMissingBlobs more consistently",
+      "description": "Filter missingDigests responses on receipt for completeHashes\nDeliver these correctly on CASFileCache and through multiple worker requests on ServerInstance",
+      "paths": [
+        "src/main/java/build/buildfarm/cas",
+        "src/main/java/build/buildfarm/shard/instance",
+        "src/test/java/build/buildfarm/shard/instance"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 2785,
+        "commit": "b3cc810ff8aa00aabb39490a5f2a4ac0944b1af3",
+        "merged": "2026-12-14"
+      },
+      "key": [
+        {
+          "id": "R05a",
+          "severity": "blocker",
+          "what": "In `findMissingBlobsOnWorker`, `onFailure` with no workers left (UNAVAILABLE/UNIMPLEMENTED) completes the future with only `blobDigests`; the digests already collected in `populatedDigests` from earlier workers are lost. `onSuccess` concatenates them."
+        }
+      ]
+    },
+    {
+      "id": "R06",
+      "type": "real",
+      "round": 2,
+      "lang": "Python",
+      "repo": "custom-components/ble_monitor",
+      "license": "MIT",
+      "commit": "e1f6281c6de7957b6ee3121405e61e5dc7bff98a",
+      "parent": "5601bb7b84306c97cb3f3890f8c4a67e875c3910",
+      "pr": 1665,
+      "title": "Reduce unnecessary device tracker updates",
+      "description": "- Don't force a state update when the tracker state is unchanged, so `last_changed` is correct\n- Use one recheck timer instead of a new one for every update\n\nThe state is still written once per scan interval, because `last_seen` changes.\n\nRefs #1508\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n  * Bluetooth device trackers remain “home” while packets continue arriving and transition to “not home” once the configured away interval expires.\n  * Refreshes without a new packet no longer extend that interval, and an early recheck won’t prevent the later transition.",
+      "paths": [
+        "custom_components/ble_monitor"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 1668,
+        "commit": "759aec43c9882a4b5b18bd8323cb740e03b0b647",
+        "merged": "2026-12-26"
+      },
+      "key": [
+        {
+          "id": "R06a",
+          "severity": "major",
+          "what": "The recheck timer is cancelled in `async_will_remove_from_hass` but not scheduled again in `async_added_to_hass`. When the entity is removed and re-added (entity id changed), and also after a restored state at restart, a tracker whose device is gone stays `home` for ever."
+        }
+      ]
+    },
+    {
+      "id": "R07",
+      "type": "real",
+      "round": 1,
+      "lang": "Python",
+      "repo": "django/django",
+      "license": "BSD-3-Clause",
+      "commit": "537c6df3e641ebc21e9da76c86aea4d36e6a32e2",
+      "parent": "cae38ec9b9bd394f630bdcbffa013c2761e831e9",
+      "pr": 21157,
+      "title": "Fixed #32915 -- Suppressed fewer ImportErrors in management commands.",
+      "description": "#### Trac ticket number\r\nticket-32915\r\n\r\nContinued from #16337 with review feedback applied. (I'll squash after a confirming review.)\r\n\r\nBefore, `ImportError` was swallowed in management commands regardless of whether it escaped from a settings module. Now, unless the new attribute `settings_required` is `False`, in which case the error is swallowed, the traceback will appear (if unrelated to the settings module) or will be printed in a message (if related to the settings module).\r\n\r\ncc/ @bcail",
+      "paths": [
+        "django/conf",
+        "django/core/management",
+        "tests/settings_tests",
+        "tests/admin_scripts/tests.py",
+        "docs/releases/6.2.txt"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 22427,
+        "commit": "1d2ebc1a6649140abc35c23ed390010f7fe76779",
+        "merged": "2026-12-10"
+      },
+      "key": [
+        {
+          "id": "R07a",
+          "severity": "major",
+          "what": "`exc.name == self.SETTINGS_MODULE` only covers a missing settings module itself. If a parent package is missing (`DJANGO_SETTINGS_MODULE=nosuchpkg.settings`), exc.name is the package, the ModuleNotFoundError is not converted to ImproperlyConfigured and commands that need no settings, such as startproject, crash."
+        }
+      ]
+    },
+    {
+      "id": "R08",
+      "type": "real",
+      "round": 2,
+      "lang": "Go",
+      "repo": "grafana/grafana",
+      "license": "AGPL-3.0",
+      "commit": "4e3ac752c67090e6a2369281bf97ceb63bae416a",
+      "parent": "d278f6b70cf3cb17be7087076ff88ad8affdbcfd",
+      "pr": 136236,
+      "title": "TableNG: Keep the longest value as a column's alignment factor",
+      "description": "**What is this feature?**\nFixes #113304. In a Table panel with Gauge cells, bar widths did not match the values: the row rendered first decided how much room every cell reserved for its text.\n\n**Why do we need this feature?**\n`getAlignmentFactor` looks at the next 1000 rows to find the longest formatted value, but the comparison was inverted and it wrote the current row's own text back, so a longer neighbour was never adopted. With `1, 8.88, 9, 9.22` in a 150 px column, `9` got the widest bar.\n\n**Who is this feature for?**\nAnyone using Gauge cells in TableNG.\n\n**Which issue(s) does this PR fix?**\nFixes #113304\n\n**Special notes for your reviewer:**\nTwo existing tests asserted the inverted behaviour (`'1'` as the factor for `[1, 22, 333, 4444]`); they now expect `'4444'`, and a new case covers prefix/suffix and shorter rows after the longest. The later-row branch (`field.state.alignmentFactors` already set) is unchanged.\n\n- [x] I have added tests\n- [x] I have run the tests locally (`yarn jest packages/grafana-ui/src/components/Table/TableNG/utils.test.ts`)\n\nAI assistance: the fix and tests were prepared with Claude Code; I reviewed the diff and ran the tests.",
+      "paths": [
+        "packages/grafana-ui/src/components/Table/TableNG"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 136866,
+        "commit": "5a20151fa4b6abc292bdecc826d342477801e473",
+        "merged": "2026-11-03"
+      },
+      "key": [
+        {
+          "id": "R08a",
+          "severity": "major",
+          "what": "`getAlignmentFactor` now formats every row's raw `field.values[i]`. For sparkline columns the value is a data frame, so it is formatted as `[object Object]` (or otherwise wrongly) and reserves far too much width, squeezing the sparkline. The reduced value of the frame should be used."
+        }
+      ]
+    },
+    {
+      "id": "R09",
+      "type": "real",
+      "round": 2,
+      "lang": "Go",
+      "repo": "grafana/mimir",
+      "license": "AGPL-3.0",
+      "commit": "00ac923341f83d5bb4321d8f33769976027d09e3",
+      "parent": "52ee3d5b8677b8e7e28c77ad8266f16affe8f191",
+      "pr": 12166,
+      "title": "ingest-storage: Split very large RW2.0 requests into multiple Kafka records",
+      "description": "#### What this PR does\r\n\r\nThis is the record format V2 equivalent of (link) Kafka has a limit in payload size, here we break down extremely large requests into multiple records to work around it.\r\n\r\nRW2 carries some complexity due to the symbols table. When splitting a request, we have to split the symbols as well. It's not reasonable to use all the symbols on each request, because symbols still dominate the overall request size.\r\n\r\nThis PR uses a similar bin-packing algorithm to RW1, but it also re-symbolizes each Timeseries as we move along, using a separate symbols table per sub-request. That means each Timeseries can re-use symbols from other timeseries in the same request as they're added, up until the point where the request is close to the max.\r\n\r\nTo determine when to split a request, we calculate an upper bound of the growth that the next timeseries will cause without actually processing any symbols yet. If it's possible that this timeseries can push things over the limit, we split it (preferring splitting early vs breaching the limit).\r\n\r\nAddresses this comment: (link)\r\n\r\n#### Which issue(s) this PR fixes or relates to\r\n\r\ncontrib (link)\r\n\r\n#### Checklist\r\n\r\n- [x] Tests updated.\r\n- [ ] Documentation added.\r\n- [ ] `CHANGELOG.md` updated - the order of entries should be `[CHANGE]`, `[FEATURE]`, `[ENHANCEMENT]`, `[BUGFIX]`. If changelog entry is not needed, please add the `changelog-not-needed` label to the PR.\r\n- [ ] [`about-versioning.md`]((link) updated with experimental features.",
+      "paths": [
+        "pkg/mimirpb/*.go",
+        "pkg/storage/ingest/writer.go",
+        "pkg/storage/ingest/version.go"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 16295,
+        "commit": "c235f3feb4ae5842aa26424b8fe94ae33f752016",
+        "merged": "2026-11-10"
+      },
+      "key": [
+        {
+          "id": "R09a",
+          "severity": "major",
+          "what": "When deciding whether another series fits, the splitter uses the bare series payload size (`nextReqSize+seriesSize+symbolsSize`) and leaves out the embedded-message framing (field key and length prefix), although it adds that framing afterwards. A partial request with several series can therefore exceed maxSize."
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "type": "real",
+      "round": 1,
+      "lang": "Go",
+      "repo": "grafana/mimir",
+      "license": "AGPL-3.0",
+      "commit": "95ab9333e3d2279ec16505865287e39f373dea83",
+      "parent": "699a122aba83da75ccef884d63af468da4f5127e",
+      "pr": 11533,
+      "title": "query-frontend: add retry logic for cardinality, series and remoteReads endpoints",
+      "description": "#### What this PR does\r\n\r\nIn this PR we extend retry.go to support retryLogic fro RoundTripper, in order to add it for cardinality and series endpoints.\r\n\r\n#### Which issue(s) this PR fixes or relates to\r\n\r\nFixes [#370]((link)\r\n\r\n#### Checklist\r\n\r\n- [x] Tests updated.\r\n- [ ] Documentation added.\r\n- [x] `CHANGELOG.md` updated - the order of entries should be `[CHANGE]`, `[FEATURE]`, `[ENHANCEMENT]`, `[BUGFIX]`.\r\n- [ ] [`about-versioning.md`]((link) updated with experimental features.",
+      "paths": [
+        "pkg/frontend/querymiddleware"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 17445,
+        "commit": "8152644ca5ceb38de9175e1a53a5cf1a19a345f5",
+        "merged": "2026-11-22"
+      },
+      "key": [
+        {
+          "id": "R10a",
+          "severity": "blocker",
+          "what": "The retry round tripper passes the same `*http.Request` to the next handler on every try. The first try consumes the body, so retried POST requests (labels, series, cardinality, remote read) are sent with an empty body and lose parameters such as match[]; a retry may silently return results for all series."
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "type": "real",
+      "round": 2,
+      "lang": "Python",
+      "repo": "home-assistant/core",
+      "license": "Apache-2.0",
+      "commit": "f6b9a0eb29ad93e5744c5facb010e31c59f37e27",
+      "parent": "71c665ed498754782fb632401505c5a5bccc6c26",
+      "pr": 156446,
+      "title": "Ensure backwards compatibility for new-style configs in old triggers and conditions",
+      "description": "## Proposed change\r\n\r\nEnsure backwards compatibility for new-style configs in old triggers and conditions.\r\n\r\nThe goal is to achieve greater uniformity in how the config of all triggers and conditions is structured.\r\n\r\n#151314 and #152635 introduced an `options` field to new triggers and conditions.\r\nIt also added a mechanism to allow us to migrate old triggers and conditions into new-style, while keeping backwards compatibility with old automations still using the old-style configs.\r\n\r\nThis PR adds compatibility in the other direction. It allows to use new-style configs with the old-style (not yet migrated) triggers and conditions. This is important as not all our triggers and conditions are migrated at this point (in fact huge majority is not), but also because of the custom components, that we don't have direct way to migrate ourselves, but we do want to support also.\r\n\r\nAs an example, what this will allow is to use not just the old-style:\r\n```\r\ntriggers:\r\n  - id: sunrise\r\n    trigger: sun\r\n    event: sunrise\r\n    offset: \"1:00:00\"\r\n```\r\nbut also the new-style:\r\n```\r\ntriggers:\r\n  - id: sunrise\r\n    trigger: sun\r\n    options:\r\n      event: sunrise\r\n      offset: \"1:00:00\"\r\n```\r\nwith the old not yet migrated `sun` trigger.\r\n\r\nIn the long run we want to migrate all the triggers and conditions to the new API. Once we migrate all of the core ones and provide the deprecation period for the custom component authors to do the same, we will be able to completely remove this code path.\r\n\r\n## Type of change\r\n\r\n\r\n- [ ] Dependency upgrade\r\n- [ ] Bugfix (non-breaking change which fixes an issue)\r\n- [ ] New integration (thank you!)\r\n- [x] New feature (which adds functionality to an existing integration)\r\n- [ ] Deprecation (breaking change to happen in the future)\r\n- [ ] Breaking change (fix/feature causing existing functionality to break)\r\n- [ ] Code quality improvements to existing code or addition of tests\r\n\r\n## Additional information\r\n\r\n\r\n- This PR fixes or closes issue: fixes #\r\n- This PR is related to issue: #153818\r\n- Link to documentation pull request: \r\n- Link to developer documentation pull request: \r\n- Link to frontend pull request: \r\n\r\n## Checklist\r\n\r\n\r\n- [ ] I understand the code I am submitting and can explain how it works.\r\n- [ ] The code change is tested and works locally.\r\n- [ ] Local tests pass. **Your PR cannot be merged unless tests pass**\r\n- [ ] There is no commented out code in this PR.\r\n- [ ] I have followed the [development checklist][dev-checklist]\r\n- [ ] I have followed the [perfect PR recommendations][perfect-pr]\r\n- [ ] The code has been formatted using Ruff (`ruff format homeassistant tests`)\r\n- [ ] Tests have been added to verify that the new code works.\r\n- [ ] Any generated code has been carefully reviewed for correctness and compliance with project standards.\r\n\r\nIf user exposed functionality or configuration variables are added/changed:\r\n\r\n- [ ] Documentation added/updated for [www.home-assistant.io][docs-repository]\r\n\r\nIf the code communicates with devices, web services, or third-party tools:\r\n\r\n- [ ] The [manifest file][manifest-docs] has all fields filled out correctly.  \r\n      Updated and included derived files by running: `python3 -m script.hassfest`.\r\n- [ ] New or updated dependencies have been added to `requirements_all.txt`.  \r\n      Updated by running `python3 -m script.gen_requirements_all`.\r\n- [ ] For the updated dependencies - a link to the changelog, or at minimum a diff between library versions is added to the PR description.\r\n\r\n\r\n\r\nTo help with the load of incoming pull requests:\r\n\r\n- [ ] I have reviewed two other [open pull requests][prs] in this repository.\r\n\r\n[prs]: (link)\r\n\r\n\r\n[dev-checklist]: (link)\r\n[manifest-docs]: (link)\r\n[quality-scale]: (link)\r\n[docs-repository]: (link)\r\n[perfect-pr]: (link)",
+      "paths": [
+        "homeassistant/helpers/automation.py",
+        "homeassistant/helpers/trigger.py",
+        "homeassistant/helpers/condition.py",
+        "homeassistant/helpers/config_validation.py",
+        "homeassistant/helpers/script_variables.py",
+        "tests/helpers/test_automation.py"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 197401,
+        "commit": "5815eb311cba293e746ad9526c746bbdf484e411",
+        "merged": "2026-12-08"
+      },
+      "key": [
+        {
+          "id": "R11a",
+          "severity": "blocker",
+          "what": "`move_options_fields_to_top_level` returns the OUTPUT of `base_schema(new_config)`. The base schema converts `variables` to ScriptVariables and a templated `enabled` to a Template; the caller validates the result again, which fails on the converted objects. New-style config of an old trigger with `variables` or templated `enabled` is rejected. The schema should only be used as a check."
+        }
+      ]
+    },
+    {
+      "id": "R12",
+      "type": "real",
+      "round": 2,
+      "lang": "Rust",
+      "repo": "meow-rs/meow-rs",
+      "license": "MIT",
+      "commit": "82787f148ec016fff97ccdab30a998463c5b8808",
+      "parent": "fe5594a9203af886bd4275cfdc50510b610dfece",
+      "pr": 1260,
+      "title": "fix(anytls,listener,proxy): harden AnyTLS auth, UoT limits, half-close, and Snell UDP close",
+      "description": "## Summary\n- Isolate unauthenticated pre-auth handshakes on `AnytlsListener` behind a separate non-blocking semaphore (64 slots) so slowloris connections cannot starve authenticated sessions or stall the accept loop.\n- Enforce session-wide UoT flow count (`MAX_ASSOC_FLOWS = 128`) and shared ingress byte budgets (`4 MiB`) across all UoT streams of one AnyTLS TCP connection; reject `dst_port == 0` on ordinary AnyTLS TCP and UoT targets; exit the UoT read loop if the writer dies and abort/bound writer teardown on malformed packets.\n- Fix lost-waker write hang in `BufferedServerTls::poll_write` when `SslStream::poll_write` returns `Poll::Ready(Ok(0))` without registering a waker.\n- Harden `meow-anytls` authentication (`authenticate_user`/`authenticate_client`) with constant-time 32-byte digest comparison and unconditional bounded `padding0` draining before failing auth; normalize UoT marker matching case-insensitively with optional trailing dot; reject `Command::Syn` for stream 0, require non-empty parsed `Settings`, deduplicate `UpdatePaddingScheme` per session, and cap `SessionPool` idle entries at 64.\n- Preserve TCP half-close on `AnytlsConn`/`AnytlsWriteHalf::poll_shutdown` by flushing outbound bytes without prematurely purging `client_recv_slot` or sending bidirectional `Command::Fin`; align `AnytlsPacketConn::MAX_UOT_FRAME` with `MAX_FRAME_PAYLOAD` (`65529`) using `per_packet_payload_budget_error`.\n- Implement `SnellPacketConn::close()` to poison the association and trigger best-effort shutdown of the underlying stream.\n\n## Verification\n- `cargo test -p meow-anytls --all-features` (290 passed)\n- `cargo test -p meow-listener --all-features --lib anytls` (11 passed)\n- `cargo test -p meow-proxy --all-features --lib anytls` (23 passed) & `snell` (70 passed)\n- `cargo clippy --all-targets --all-features -- -D warnings`, `cargo clippy -p meow-app --no-default-features --features minimal -- -D warnings`, `cargo fmt --all -- --check`",
+      "paths": [
+        "crates/meow-anytls/src",
+        "crates/meow-listener/src",
+        "crates/meow-proxy/src",
+        "docs/specs"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 1262,
+        "commit": "69ec52b6affa1cbaa72811f057eefeb9c528947d",
+        "merged": "2026-12-25"
+      },
+      "key": [
+        {
+          "id": "R12a",
+          "severity": "blocker",
+          "what": "`poll_shutdown` of the AnyTLS connection and write half now only flushes and leaves FIN to the guard's drop. The peer never sees the end of the stream while the other half is alive, so relays hang until the half-close linger (30 s) expires and exhaust listener slots, and pooled sessions are not returned to the idle pool on shutdown."
+        }
+      ]
+    },
+    {
+      "id": "R13",
+      "type": "real",
+      "round": 1,
+      "lang": "TypeScript",
+      "repo": "microsoft/playwright",
+      "license": "Apache-2.0",
+      "commit": "5da97e4d47e2a13414409266d69b347312a71867",
+      "parent": "0d01560e3bd9394d3786451031cb9f0fb3e89b13",
+      "pr": 43854,
+      "title": "fix(chromium): connect to a page that activated a prerender",
+      "description": "## Summary\n- After a prerender activation, the tab keeps its target id but the main frame gets a new id, so `connectOverCDP` reported the page with a dummy main frame and `title()`/`evaluate()` never resolved.\n- Each `FrameSession` now keeps a reference to its local root frame, taken from its own frame tree. No code compares frame ids with target ids, including `newCDPSession(frame)`.\n- Cross-process iframes of an existing page are reported when their own session answers, so they can appear shortly after `connectOverCDP` returns.\n- Log page initialization errors instead of swallowing them.\n\nFixes (link)",
+      "paths": [
+        "packages/playwright-core/src/server/chromium",
+        "packages/playwright-core/src/server/frames.ts",
+        "packages/playwright-core/src/server/page.ts",
+        "tests/library/chromium"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 44981,
+        "commit": "10b6b8d68857b142b6caab8ff05a599f8644a16c",
+        "merged": "2026-12-26"
+      },
+      "key": [
+        {
+          "id": "R13a",
+          "severity": "blocker",
+          "what": "In `crNetworkManager`, any request seen before the frame tree is taken as the main frame's (`!mainFrame()` instead of frame id === target id). When attaching to a page that is already loading, a child frame's request can arrive first; the child is then registered as main frame with a pending navigation that never commits, and actions time out."
+        }
+      ]
+    },
+    {
+      "id": "R14",
+      "type": "real",
+      "round": 2,
+      "lang": "TypeScript",
+      "repo": "microsoft/vscode",
+      "license": "MIT",
+      "commit": "682c7907d39af351f75df628019b5dc4e5ffae60",
+      "parent": "7f53a83c5f6e5bd44c18e93bbe88bd363a5f4940",
+      "pr": 313584,
+      "title": "Don't dismiss hover when mouse exits due to programmatic resize",
+      "description": "Fixes (link)",
+      "paths": [
+        "src/vs/platform/hover",
+        "src/vs/base/browser/ui/hover",
+        "src/vs/base/browser/ui/widget.ts"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 347896,
+        "commit": "e8edf4eee3c23480697ab9f03bc3f3fe124ef67d",
+        "merged": "2026-11-12"
+      },
+      "key": [
+        {
+          "id": "R14a",
+          "severity": "major",
+          "what": "`layout()` runs on the first render too and calls `suppressPendingMouseOut()`. If the mouse left the target during the hover delay, the pending mouseout is suppressed when the hover is first shown, so the delayed hover appears and stays open although the mouse is on neither the target nor the hover."
+        }
+      ]
+    },
+    {
+      "id": "R15",
+      "type": "real",
+      "round": 2,
+      "lang": "JavaScript",
+      "repo": "nodejs/node",
+      "license": "NOASSERTION",
+      "commit": "5de25deeb997408fe806857cfa7ae98e87827e76",
+      "parent": "099e2f7bcef877fd495db806821f9f7124cc2f9f",
+      "pr": 49966,
+      "title": "stream: avoid tick in writable hot path",
+      "description": "```\r\nstreams/writable-manywrites.js len=1024 callback='no' writev='no' sync='no' n=100000            ***      4.11 %       ±1.32% ±1.76% ±2.31%\r\nstreams/writable-manywrites.js len=1024 callback='no' writev='no' sync='yes' n=100000           ***     -2.82 %       ±1.32% ±1.77% ±2.34%\r\nstreams/writable-manywrites.js len=1024 callback='no' writev='yes' sync='no' n=100000           ***      4.15 %       ±1.63% ±2.18% ±2.85%\r\nstreams/writable-manywrites.js len=1024 callback='no' writev='yes' sync='yes' n=100000          ***      2.74 %       ±1.17% ±1.57% ±2.06%\r\nstreams/writable-manywrites.js len=1024 callback='yes' writev='no' sync='no' n=100000           ***      4.59 %       ±1.55% ±2.06% ±2.68%\r\nstreams/writable-manywrites.js len=1024 callback='yes' writev='no' sync='yes' n=100000          ***      5.49 %       ±2.10% ±2.80% ±3.65%\r\nstreams/writable-manywrites.js len=1024 callback='yes' writev='yes' sync='no' n=100000          ***      6.62 %       ±2.87% ±3.82% ±4.98%\r\nstreams/writable-manywrites.js len=1024 callback='yes' writev='yes' sync='yes' n=100000           *      5.87 %       ±4.72% ±6.34% ±8.37%\r\nstreams/writable-manywrites.js len=32768 callback='no' writev='no' sync='no' n=100000           ***      5.45 %       ±1.31% ±1.74% ±2.27%\r\nstreams/writable-manywrites.js len=32768 callback='no' writev='no' sync='yes' n=100000          ***      7.98 %       ±1.71% ±2.28% ±2.99%\r\nstreams/writable-manywrites.js len=32768 callback='no' writev='yes' sync='no' n=100000          ***      5.86 %       ±1.37% ±1.83% ±2.38%\r\nstreams/writable-manywrites.js len=32768 callback='no' writev='yes' sync='yes' n=100000         ***      8.15 %       ±1.79% ±2.41% ±3.19%\r\nstreams/writable-manywrites.js len=32768 callback='yes' writev='no' sync='no' n=100000          ***      4.93 %       ±0.67% ±0.90% ±1.17%\r\nstreams/writable-manywrites.js len=32768 callback='yes' writev='no' sync='yes' n=100000         ***      9.06 %       ±2.03% ±2.71% ±3.54%\r\nstreams/writable-manywrites.js len=32768 callback='yes' writev='yes' sync='no' n=100000         ***      6.20 %       ±1.85% ±2.47% ±3.23%\r\nstreams/writable-manywrites.js len=32768 callback='yes' writev='yes' sync='yes' n=100000        ***      8.49 %       ±0.85% ±1.13% ±1.47%\r\n```",
+      "paths": [
+        "lib/internal/streams"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 68415,
+        "commit": "4eb2555bfb56ea04fb62bf4edab9d8e99466dcb0",
+        "merged": "2026-12-21"
+      },
+      "key": [
+        {
+          "id": "R15a",
+          "severity": "major",
+          "what": "Operator precedence: `state.state & kDestroyed !== 0` parses as `state.state & (kDestroyed !== 0)`, i.e. tests bit 1 (kObjectMode) instead of kDestroyed. Destroyed byte streams skip the tick and objectMode streams always schedule a needless tick."
+        }
+      ]
+    },
+    {
+      "id": "R16",
+      "type": "real",
+      "round": 1,
+      "lang": "JavaScript",
+      "repo": "nodejs/node",
+      "license": "NOASSERTION",
+      "commit": "97355c74e819cf5f429efef71654697870a6416c",
+      "parent": "c5ec87c44be2257662e949a9eba46ff8f8fa5ae2",
+      "pr": 45214,
+      "title": "test_runner: support watch mode",
+      "description": "TODO:\r\n\r\n- [x] tests\r\n- [x] documentation?\r\n- [x] call `clearFileFilters` for specific child process\r\n- [x] if it doesn't take too long - wait for [TAP parser]((link) to land to avoid conflicts",
+      "paths": [
+        "lib/internal/watch_mode",
+        "lib/internal/main/test_runner.js",
+        "lib/internal/test_runner/runner.js",
+        "test/parallel/test-runner-watch-mode.mjs",
+        "test/fixtures/test-runner",
+        "src/node_options.cc"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 66139,
+        "commit": "280798a30d4c51494dcbc7f2f14bdabbf460509a",
+        "merged": "2026-11-06"
+      },
+      "key": [
+        {
+          "id": "R16a",
+          "severity": "major",
+          "what": "`filterFile` reads `#ownerDependencies.get(file)` but writes with key `owner`, so each call starts a new set and overwrites the previous one: an owner keeps only its last dependency, and `unfilterFilesOwnedBy` leaves stale entries for the others."
+        }
+      ]
+    },
+    {
+      "id": "R17",
+      "type": "real",
+      "round": 2,
+      "lang": "Go",
+      "repo": "open-telemetry/opentelemetry-collector-contrib",
+      "license": "Apache-2.0",
+      "commit": "9f08170f0a604a25fdcc9f6d231eb730067fe5cd",
+      "parent": "5a33fe1f6523898d3363ed1289e9ad859396fc85",
+      "pr": 52443,
+      "title": "Start new cumulative duration histogram series at zero so rate() and increase() count their first batch",
+      "description": "#### Description\n\nWhen the collector is started, duration histograms are not initialized at 0.\n\nSimilar to (link)\n\n#### Link to tracking issue\nFixes #52354\n\n#### Testing\n- Manual test\n- Added some unit tests\n\n#### Documentation\n\n#### Authorship\n\n- [x] I, a human, wrote this pull request description myself.",
+      "paths": [
+        "connector/spanmetricsconnector"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 53969,
+        "commit": "0553151e41cbf075e24edb82f6220e4449244ad6",
+        "merged": "2026-12-15"
+      },
+      "key": [
+        {
+          "id": "R17a",
+          "severity": "major",
+          "what": "The initial zero data point of an EXPONENTIAL histogram never sets its sum (the explicit histogram's zero point does). Consumers such as the Prometheus remote write exporter reject points without a sum, so the starting zero is lost."
+        }
+      ]
+    },
+    {
+      "id": "R18",
+      "type": "real",
+      "round": 2,
+      "lang": "Python",
+      "repo": "psf/black",
+      "license": "MIT",
+      "commit": "69973fd6950985fbeb1090d96da717dc4d8380b0",
+      "parent": "4937fe6cf241139ddbfc16b0bdbb5b422798909d",
+      "pr": 5039,
+      "title": "Harden blackd browser-facing request handling",
+      "description": "## Summary\n- reject browser-originated requests by default unless explicitly allowlisted\n- enforce blackd request body limits via aiohttp and gate executor submissions before they enter the process pool\n- document the new blackd options and add regression coverage for CORS, body limits, and executor backpressure\n\n## Testing\n- ./.venv/bin/python -m pytest tests/test_blackd.py",
+      "paths": [
+        "src/blackd",
+        "src/black/concurrency.py",
+        "src/black/__init__.py",
+        "tests/test_blackd.py",
+        "docs/usage_and_configuration/black_as_a_server.md"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 5667,
+        "commit": "8061c6842563cb8300ccd8f722062f8fd421e42f",
+        "merged": "2026-11-12"
+      },
+      "key": [
+        {
+          "id": "R18a",
+          "severity": "major",
+          "what": "`DEFAULT_WORKERS = os.cpu_count()` is passed explicitly to ProcessPoolExecutor, which on Windows raises ValueError for max_workers above 61. blackd no longer starts on Windows machines with more than 61 logical CPUs; the default pool capped this, and black's own concurrency code caps at 60."
+        }
+      ]
+    },
+    {
+      "id": "R19",
+      "type": "real",
+      "round": 1,
+      "lang": "Go",
+      "repo": "quic-go/quic-go",
+      "license": "MIT",
+      "commit": "f3f476a908335d3b9cd4b336516c4eceadb628f1",
+      "parent": "3d183f0e194e9f4d7b8fd5eb3c003545ff978418",
+      "pr": 5108,
+      "title": "never close accepted connections when the listener is closed",
+      "description": "The `Transport` now shuts itself down automatically once it doesn't track any more connections (it waits for the expiry of closed connections as well).",
+      "paths": [
+        "*.go",
+        "internal",
+        "integrationtests/self/handshake_test.go"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 6572,
+        "commit": "9b5d6680b02f83ef3afe146a4f8b63a5110f6dd6",
+        "merged": "2026-12-26"
+      },
+      "key": [
+        {
+          "id": "R19a",
+          "severity": "blocker",
+          "what": "`maybeStopListening` sets an expired read deadline on the connection to stop the read loop, but the reset (`SetReadDeadline(time.Time{})`) that closeServer used to do was removed. For a PacketConn supplied by the caller the deadline stays expired after the Listener is closed, so using the same conn again (for example dialing) fails with timeout errors."
+        }
+      ]
+    },
+    {
+      "id": "R20",
+      "type": "real",
+      "round": 2,
+      "lang": "Go",
+      "repo": "quic-go/quic-go",
+      "license": "MIT",
+      "commit": "19213b24bc394105d81cfbe3f7209cc36e6e3b93",
+      "parent": "383b634df69ffaacac991f532861ac1b37722495",
+      "pr": 4925,
+      "title": "refactor connection error propagation",
+      "description": "Instead of passing the error in the connection's `closeChan`, the error is now (atomically) set in the `closeErr` member variable. Furthermore, the error caused by receiving a `CONNECTION_CLOSE` frame is now passed along as a regular error, which allows us to further simplify error handling.\r\n\r\nThis change will allow us to move the packet processing logic (reading multiple packets from the `receivedPacket` channel, and (kind of) batch processing them) out of the run loop in a later PR.",
+      "paths": [
+        "*.go",
+        "internal/qerr",
+        "internal/wire",
+        "internal/handshake"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 6576,
+        "commit": "822a4a244c7104b1f9405ae6bede9676b1dbfafd",
+        "merged": "2026-12-26"
+      },
+      "key": [
+        {
+          "id": "R20a",
+          "severity": "major",
+          "what": "`handleCloseError` now derives isRemoteClose from the error chain and checks `errors.As(e, &applicationErr)` before the transport error. If a TLS callback (e.g. GetCertificate) returns an error wrapping a remote ApplicationError or TransportError of a DIFFERENT QUIC connection, the local failure is mistaken for a close by the peer, no CONNECTION_CLOSE is sent, and the peer runs into a timeout."
+        }
+      ]
+    },
+    {
+      "id": "R21",
+      "type": "real",
+      "round": 2,
+      "lang": "JavaScript",
+      "repo": "sveltejs/svelte",
+      "license": "MIT",
+      "commit": "687d9dbef24f0e3b94929a958421dc8102d57b8a",
+      "parent": "aa3f00246503675e5310de0a5f49fed060e3321b",
+      "pr": 13500,
+      "title": "feat: migrate slot usages",
+      "description": "Now that snippets can fill slots, we can add logic to migrate slot usages\r\n\r\nThere's some cases where it doesn't look as nice due to indentation but I'm not sure how much time we should invest in that\r\n\r\n### Before submitting the PR, please make sure you do the following\r\n\r\n- [ ] It's really useful if your PR references an issue where it is discussed ahead of time. In many cases, features are absent for a reason. For large changes, please create an RFC: (link)\r\n- [x] Prefix your PR title with `feat:`, `fix:`, `chore:`, or `docs:`.\r\n- [x] This message body should clearly illustrate what problems it solves.\r\n- [x] Ideally, include a test that fails without this PR but passes with it.\r\n\r\n### Tests and linting\r\n\r\n- [x] Run the tests with `pnpm test` and lint the project with `pnpm lint`",
+      "paths": [
+        "packages/svelte/src/compiler/migrate",
+        "packages/svelte/src/compiler/utils/ast.js",
+        "packages/svelte/tests/migrate/samples/slot-usages",
+        "packages/svelte/tests/migrate/samples/svelte-component"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 19812,
+        "commit": "b3283cf8b0f286a71fbf3387a60435ada278ac6e",
+        "merged": "2026-12-18"
+      },
+      "key": [
+        {
+          "id": "R21a",
+          "severity": "blocker",
+          "what": "For directly adjacent slotted elements the end of the first equals the start of the second. The `{#snippet}` opening uses `prependLeft` and the closing `appendLeft` at that same offset, so the second snippet opens before the first is closed: snippets are nested wrongly and content lands in the wrong slot."
+        }
+      ]
+    },
+    {
+      "id": "R22",
+      "type": "real",
+      "round": 1,
+      "lang": "JavaScript",
+      "repo": "sveltejs/svelte",
+      "license": "MIT",
+      "commit": "a10e8e47a5946623a60a1e36b9023c23926eae87",
+      "parent": "ef4b97dfabfd7a23b27933e18f7393587c343d66",
+      "pr": 18218,
+      "title": "fix: keep dependencies of `$state.eager`/`pending` (alternative approach)",
+      "description": "#18108, with two differences:\r\n\r\n- we use a global map\r\n- we use the parent reaction as the key, rather than traversing upwards for a branch\r\n\r\nI think this has the same outcome?\r\n\r\nFixes (link)\r\n\r\n### Before submitting the PR, please make sure you do the following\r\n\r\n- [x] It's really useful if your PR references an issue where it is discussed ahead of time. In many cases, features are absent for a reason. For large changes, please create an RFC: (link)\r\n- [x] Prefix your PR title with `feat:`, `fix:`, `chore:`, or `docs:`.\r\n- [x] This message body should clearly illustrate what problems it solves.\r\n- [x] Ideally, include a test that fails without this PR but passes with it.\r\n- [x] If this PR changes code within `packages/svelte/src`, add a changeset (`npx changeset`).\r\n\r\n### Tests and linting\r\n\r\n- [x] Run the tests with `pnpm test` and lint the project with `pnpm lint`",
+      "paths": [
+        "packages/svelte/src/internal/client",
+        "packages/svelte/tests/runtime-runes/samples/async-eager-block",
+        "packages/svelte/tests/runtime-runes/samples/async-eager-each-block"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 18971,
+        "commit": "d45ebd9cbd32f35fe87addef609491f4a4857cdf",
+        "merged": "2026-12-14"
+      },
+      "key": [
+        {
+          "id": "R22a",
+          "severity": "major",
+          "what": "Memory leak: the module-level `version_map` is a strong Map keyed by reaction and entries are only deleted in a teardown when the parent has the DESTROYING flag. Deriveds never get DESTROYING, so every derived that reads `$state.eager()`/`$effect.pending()` is kept alive for ever. A WeakMap would avoid it."
+        }
+      ]
+    },
+    {
+      "id": "R23",
+      "type": "real",
+      "round": 2,
+      "lang": "JavaScript",
+      "repo": "sveltejs/svelte",
+      "license": "MIT",
+      "commit": "f679259232307b5e39ee6a6cc4d39bbd475ea1be",
+      "parent": "d3776c1723c17736198e0bc96c2fb75c69b0756f",
+      "pr": 17503,
+      "title": "fix: prevent duplicate dependencies without using array.includes",
+      "description": "Alternative to #17489. Instead of using a set to deduplicate dependencies, we can use the `read_version` mechanism.\r\n\r\nExplanation: When updating a reaction (i.e. effect/derived), we increment a number called `read_version`. When we `get` a value (i.e. source/derived) during the update, we do this:\r\n\r\n```js\r\nif (signal.rv < read_version) {\r\n  signal.rv = read_version;\r\n\r\n  // add the dependency\r\n}\r\n```\r\n\r\nThe outcome is that in a case like this...\r\n\r\n```js\r\nlet d1 = $derived(s1 + s1);\r\n```\r\n\r\n...the dependency, `s1`, is only added once to `d1` even though it is read twice. So far so good.\r\n\r\nThe challenge comes when a derived depends on another derived:\r\n\r\n```js\r\nlet d1 = $derived(s1);\r\nlet d2 = $derived(d1 + s1);\r\n```\r\n\r\nIn this case, we evaluate `d1`, which causes `read_version` to increment. Inside `d1`, we also increment the `rv` of `s1`. This would mean that `s1` would not be added to `d2` as a dependency in its own right — which in more elaborate cases can cause a loss of reactivity — unless we _also_ incremented `read_version` when exiting one reaction into another.\r\n\r\nBut that causes its _own_ problems...\r\n\r\n```js\r\nlet d1 = $derived(s1);\r\nlet d2 = $derived(s1 + d1 + s1);\r\n```\r\n\r\n...because at the second read of `s1` inside `d2`, `read_version` has been incremented but the `rv` of `s1` has not. Because of this, we would end up tracking `s1` as a dependency of `d2` twice, causing perf overhead.\r\n\r\nToday, we limited that perf overhead with a lesser perf overhead — we check that `!new_deps.includes(signal)` before adding it. But it's still overhead. #17489 proposes to reduce it by using a `Set` instead of an array, but that _also_ carries overhead, because we need to later convert it with `Array.from(...)`, even though the set is only beneficial in a tiny minority of cases.\r\n\r\nHence this PR. The insight is this: if we increment the `rv` of all dependencies that are attached to the reaction we're exiting into at the same time as we increment the global `read_version`, we can eliminate duplicates without the overhead of the approaches mentioned above.\r\n\r\nTODO merge the benchmark in #17489 to main, so we can do a proper comparison of the various approaches.\r\n\r\n### Before submitting the PR, please make sure you do the following\r\n\r\n- [x] It's really useful if your PR references an issue where it is discussed ahead of time. In many cases, features are absent for a reason. For large changes, please create an RFC: (link)\r\n- [x] Prefix your PR title with `feat:`, `fix:`, `chore:`, or `docs:`.\r\n- [x] This message body should clearly illustrate what problems it solves.\r\n- [ ] Ideally, include a test that fails without this PR but passes with it.\r\n- [ ] If this PR changes code within `packages/svelte/src`, add a changeset (`npx changeset`).\r\n\r\n### Tests and linting\r\n\r\n- [x] Run the tests with `pnpm test` and lint the project with `pnpm lint`",
+      "paths": [
+        "packages/svelte/src/internal/client"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 19507,
+        "commit": "828711ddaa2a97f83a2e0c6074863d08a299a11f",
+        "merged": "2026-12-14"
+      },
+      "key": [
+        {
+          "id": "R23a",
+          "severity": "blocker",
+          "what": "The read versions of the suspended outer reaction are refreshed only when `previous_reaction` (the active reaction) is not null. If tracking was switched off meanwhile (untrack or a teardown sets active_reaction to null) and a derived is evaluated, read_version still advances but the outer reaction's deps are not refreshed. It then records the same dependency twice, now that the `includes` check is gone; later cleanup of the duplicate removes its only subscription and the effect stops updating."
+        }
+      ]
+    },
+    {
+      "id": "R24",
+      "type": "real",
+      "round": 2,
+      "lang": "Rust",
+      "repo": "tokio-rs/tokio",
+      "license": "MIT",
+      "commit": "c2612b446f4886ef45ccd3bde7de88ecafc8f7bb",
+      "parent": "50795e652ecb0747c8d048aeaa38a41dddb2da4b",
+      "pr": 4970,
+      "title": "io: reduce syscalls in `poll_write`",
+      "description": "This applies the same optimization made in #4840 to writes.",
+      "paths": [
+        "tokio/src/io",
+        "tokio/src/runtime/io"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 8924,
+        "commit": "f0ca88f57a880db215b71870ac7e488f52c27967",
+        "merged": "2026-12-19"
+      },
+      "key": [
+        {
+          "id": "R24a",
+          "severity": "blocker",
+          "what": "A short write is taken as proof that the socket buffer is full and readiness is cleared. The OS can cap a single write (e.g. MAX_RW_COUNT on Linux, about 2 GiB) while the socket stays writable; with edge-triggered notification no new event arrives and the next write waits for ever."
+        }
+      ]
+    },
+    {
+      "id": "R25",
+      "type": "real",
+      "round": 1,
+      "lang": "Java",
+      "repo": "trinodb/trino",
+      "license": "Apache-2.0",
+      "commit": "d883bd4e7f7919cba81fcff295dfb29b088790b3",
+      "parent": "a10196eaa538f7f16a3a862fc21491ca49fd56d3",
+      "pr": 32923,
+      "title": "Compare Block, SqlRow, and SqlMap in Constant",
+      "description": "## Description\n\nFix `PageFunctionCompiler` projection and filter cache misses for IR `Constant`s holding `Block` (`ArrayType`), `SqlRow` (`RowType`), and `SqlMap` (`MapType`) values by implementing recursive representation-exact `equals` and `hashCode` in `io.trino.sql.ir.Constant`.\n\n### Summary of changes\n- Add identity fast paths (`this == other` and `left == right`) and recursive `valuesEqual(Type, Object, Object)` / `valueHashCode(Type, Object)` helpers in `io.trino.sql.ir.Constant`, keeping `Block`, `SqlRow`, and `SqlMap` unchanged:\n  - `hasExactValueEquality(Type)`: restrict value-based equality and hashing to types whose leaf values have stable, representation-exact equality (primitive carriers, `Slice`, `Int128`, `LongTimestamp`, `LongTimeWithTimeZone`, `LongTimestampWithTimeZone`, `LongInterval`, `JsonType`, `VariantType`, `Geometry`, and exact built-in constant types `CodePoints`, `JoniRegexp`, `JsonPath`, `LikePattern`, `IrJsonPath`, `KdbTree`). Types that allocate identity-hashed objects on block read (`NUMBER`, `TDIGEST`, `RE2J_REGEXP`) or unknown plugin types fall back to identity so hashes stay stable and distinct literals never merge.\n  - `ArrayType` (`Block`): compare `getPositionCount()` and recursively compare/hash `TypeUtils.readNativeValue(elementType, block, i)` so different physical `Block` encodings (`VariableWidthBlock`, `DictionaryBlock`, `RunLengthEncodedBlock`, `getRegion` slices) with identical logical values compare equal with identical `hashCode`.\n  - `RowType` (`SqlRow`): recursively compare/hash each field via `TypeUtils.readNativeValue(fieldType, row.getRawFieldBlock(i), row.getRawIndex())`.\n  - `MapType` (`SqlMap`): compare `getSize()` and recursively compare/hash keys and values at `map.getRawOffset() + i` in stored entry order so cached projections and IR rewrites cannot alter `map_keys`/`map_entries`/`CAST` output order.\n  - `JsonType`: dispatch exact representation comparison (`isRawText()` + backing `Slice` offset/length) uniformly inside the type switch so nested `JSON` values inside `ARRAY`/`ROW`/`MAP` also compare by representation.\n  - `VariantType` and `Geometry`: compare/hash `Variant` by its stored `metadata` and `data` slices and `Geometry` by canonical EWKB bytes (`JtsGeometrySerde.serialize`), preserving numeric types, signed zero, SRID, and Z coordinates while keeping compiler cache hits for both top-level and container literals.\n- Add unit tests in `TestConstant` covering `ARRAY`, `ROW`, `MAP` (including colliding-hash different keys), deeply nested structures, nested `JSON`, `VARIANT` and `Geometry` byte equality (top-level and in arrays), signed zero (`-0.0` vs `+0.0`), long `TIMESTAMP WITH TIME ZONE` with different timezones at the same instant, non-comparable exact leaf type (`ARRAY<HYPERLOGLOG>`), and identity fallback for `ARRAY<NUMBER>`.\n- Add a structural constant JSON round-trip cache hit/miss regression test in `TestPageFunctionCompiler.testProjectionCacheWithConstant`.\n\n## Additional context and related issues\n\n`PageFunctionCompiler` keys `projectionCache` and `filterCache` by `CacheKey(Expression, CharVarcharCoercion)`. Because `Block`, `SqlRow`, and `SqlMap` intentionally use identity equality, any expression containing a constant `ARRAY`, `ROW`, or `MAP` (especially after `PlanFragment` JSON deserialization via `Constant.fromJson`, or across repeated queries) previously missed both caches on every compilation, repeatedly defining hidden classes via `defineHiddenClassFromBytes` and triggering JIT recompilation and metaspace churn.\n\nBecause `Constant` is part of the IR `Expression` tree, this change also affects IR equality in the planner (`EqualityInference`, `UnaliasSymbolReferences`, and redundant-term simplification rules) and the other expression-keyed compiler caches (`ColumnarFilterCompiler`, `JoinFilterFunctionCompiler`). Comparing `VARIANT` and `Geometry` by stored/wire bytes and gating value equality on `hasExactValueEquality(Type)` ensures those callers neither suffer unstable hashes nor merge observationally distinct literals (such as `VARIANT` `1` vs `1.0` or geometries with different SRID/Z).\n\n`TypeOperators` (`EQUAL` / `IDENTICAL` / `HASH_CODE`) is intentionally avoided because it implements SQL equality rather than preserving observable representation distinctions (such as `NULL` elements, `-0.0` vs `+0.0`, distinct timezones at the same instant, and non-comparable element/field/value types).\n\n## Release notes\n\n(x) This is not user-visible or is docs only, and no release notes are required.\n( ) Release notes are required. Please propose a release note for me.\n( ) Release notes are required, with the following suggested text:\n\n```markdown\n## Section\n* Fix some things. ({issue}`issuenumber`)\n```",
+      "paths": [
+        "core/trino-main/src/main/java/io/trino/sql/ir",
+        "core/trino-main/src/main/java/io/trino/type",
+        "core/trino-main/src/test/java/io/trino/sql/ir"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 32943,
+        "commit": "55768d5b163a79efddd43ebe72ae8fa951a40b96",
+        "merged": "2026-12-22"
+      },
+      "key": [
+        {
+          "id": "R25a",
+          "severity": "major",
+          "what": "`equals`/`hashCode` fall back to reference identity for every type without `hasExactValueEquality`, including top-level values of plugin types whose value classes implement equals/hashCode. Equal constants of such types used to be equal and now are not. The fallback is only needed for containers."
+        }
+      ]
+    },
+    {
+      "id": "R26",
+      "type": "real",
+      "round": 2,
+      "lang": "JavaScript",
+      "repo": "vercel/next.js",
+      "license": "MIT",
+      "commit": "c0b10a4f0209869a582bd621a082027b6da9e29e",
+      "parent": "7f487b436358855c53fea549949b8fcfaa620945",
+      "pr": 101586,
+      "title": "Spawn static workers through a fork server with Turbopack",
+      "description": "> [!NOTE]\n> **Dependencies:** all merged. This builds on #100297 (new worker pool, merged as `e186cd70`; this PR now targets `canary`). Its memory behavior depends on #101529 and #101589 (eager purge during shutdown), both merged; the benchmark below uses the real #101589. With the full stack, peak process-tree RSS is well below canary: 18.5 vs 24.2 GiB at 32 CPUs and 16.4 vs 22.7 GiB at 16 CPUs. Against the stack without this PR, it is +0.2 GiB at 32 CPUs and +1.2 GiB at 16 CPUs (accepted; explained below).\n\n### What?\n\nWith Turbopack, `next build` spawns the static workers (page-data collection and prerendering) from a small **fork server**: a helper process started before the in-process compile. The main process no longer forks them itself.\n\n### Why?\n\nTurbopack compiles inside the `next build` process, so the main process holds a very large heap (~13 GB on a large app) by the time the static workers are created.\n- **Expensive forks:** every `fork()` then copies, and later tears down, huge page tables. The cost grows with the parent's RSS: a single isolated spawn takes ~224 ms from a 13 GiB process and ~306 ms from a 15 GiB one.\n- **Blocked main thread:** `child_process.spawn()` is synchronous. In a cold `next build` at 32 CPUs, the main JS thread was blocked for 11–16 s during Turbopack's shutdown, with 8.8 s of CPU profile samples inside `child_process.spawn` (forking the 31 static workers from the ~13 GiB process). In warm builds, how long shutdown takes is bimodal, depending on whether the JS thread is busy with the static check and spawning workers at that moment.\n- **Slower persistence:** the copy-on-write faults and TLB-shootdown IPIs these forks cause slow down the Turbopack threads still persisting the cache.\n- **Slow page-data collection:** forking the ~31 workers one by one from the large process dominates \"Collecting page data\" with #100297 (17 s vs 3.5 s on canary at 32 CPUs, below).\n\nContext: #100250.\n\n### How?\n\n- **Start the helper early.** `ForkServer.start()` (`lib/worker/fork-server.ts`) forks a tiny helper (`fork-server-child.ts`) right before `turbopackBuild()`, while the main process is still small.\n  - The worker pool takes a `forkServer` option and asks the helper to spawn its child-process workers.\n  - Workers are still created lazily, at the same point as before. No waiting for Turbopack's shutdown or persistence is added, so SSG still overlaps persistence.\n  - With `output: 'export'`, the second pool that renders Pages Router pages into the output directory uses it too.\n- **No relaying.** The helper spawns each worker with stdout, stderr and a message pipe on fd 3, then hands the parent ends to the main process over IPC (handle passing). The main process talks to the worker directly; the helper only reports when workers exit.\n  - The helper stops reading from the pipes before handing them over, so nothing a worker writes at startup is lost.\n- **Same IPC as `fork()`.**\n  - The worker gets Node's own IPC channel on fd 3 (`NODE_CHANNEL_FD` with `'json'` serialization), set up the same way `fork()` does it. `process.send()`, `process.on('message')`, `process.connected` and `process.disconnect()` behave as in a forked worker, so `export/worker.ts`'s per-page activity messages still drive progress output and the inactivity timeout.\n  - The worker entry point is essentially unchanged. The main process implements the same newline-delimited JSON wire format (`json-line-channel.ts`) and ignores Node-internal messages, like `ChildProcess` does.\n  - Only messages are supported on this channel, not handle passing; the pool never sends handles.\n- **Robustness:**\n  - **Exit timing:** a worker's exit is reported after its message pipe has drained (bounded by a timeout), so messages written right before exiting aren't lost.\n  - **Shutdown output:** the worker's stdout/stderr streams take part in the pool's shutdown output wait from #101598 like a forked worker's. They end once everything from the worker's pipes has been read, and right away if the pipes never arrived (spawn failure, or a worker lost before its pipes were handed over), so shutdown doesn't sit out the force-exit delay. `unref()` reaches the underlying pipe, so a pipe still held open by a grandchild doesn't keep the build alive.\n  - **Failed spawns:** a worker that never starts only emits `error`, never `exit`. The pool's shutdown now accepts either, so it can't hang on a spawn that fails while it is shutting down.\n  - **Helper loss:** if the helper is lost, workers it hadn't started yet are forked from the main process instead. Workers it did start are terminated and reported as crashed, and the pool replaces them as usual.\n  - **Process lifetime:** the helper is unref'd while idle and exits when the main process disconnects. Workers spawned by it exit when the main process goes away, since they aren't its children.\n  - **Teardown order:** `next build` shuts the helper down after the static worker pool, in a `finally`.\n- **When the fork server is not used.** In these cases behavior is exactly as before (plain `fork()`):\n  - Windows, webpack/Rspack, `experimental.workerThreads`;\n  - compile and generate build modes;\n  - `experimental.memoryBasedWorkersCount`, which sizes the pool from post-compile free memory;\n  - `compiler.runAfterProductionCompile`, which can change the environment before page-data collection;\n  - the helper fails to start.\n\n### Benchmark\n\nThe final benchmark below was run before this PR was rebased onto #100297 `3a612aa9`. A smoke check after that rebase (32 CPUs, cold, n = 2 per arm, same native binary) shows the same picture; the later restacks (onto `a8169023`, `61a02c3c`, `1deccd01`, `dfa2c04b`, `b4f6bf5e`, `0ebf3067`, `abc97abb`, `bc3ac834`, `bf8953ec`, #100297's merge `e186cd70` on canary, canary `142162b8`, then canary `cebf8650`, then canary `b1679ee0`) only removed `as any` casts for the new lint rule and picked up an unrelated canary Rust build fix, canary's stable worker slots for ad",
+      "paths": [
+        "packages/next/src/lib/worker",
+        "packages/next/src/build/index.ts",
+        "packages/next/src/export/index.ts",
+        "packages/next/src/export/types.ts"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 103777,
+        "commit": "d4af634b9ca84a1a31e4efa3589b2cf0cf072dd6",
+        "merged": "2026-12-23"
+      },
+      "key": [
+        {
+          "id": "R26a",
+          "severity": "major",
+          "what": "When the message pipe fails, `killedByForkServer = true` is set before and regardless of whether `kill('SIGKILL')` succeeds. If the worker was already killed from outside (e.g. the OOM killer), sending fails but the exit is still marked as the fork server's own kill, so the pool does not treat it as an external/OOM kill."
+        }
+      ]
+    },
+    {
+      "id": "R27",
+      "type": "real",
+      "round": 2,
+      "lang": "Python",
+      "repo": "verl-project/verl",
+      "license": "Apache-2.0",
+      "commit": "2ef644af0fd1cbaca3bfe621c187ac1f5a394114",
+      "parent": "b0871fd89d19329d8c9ed58e5402b11dcf920b64",
+      "pr": 8718,
+      "title": "[ckpt] feat: add delta sync in npu",
+      "description": "### What does this PR do?\n\nadd delta sync in npu\n\n### Checklist Before Starting\n\n- [ ] Search for similar PRs. Paste at least one query link here: ...\n- [ ] Format the PR title as `[{modules}] {type}: {description}` (This will be checked by the CI)\n  - `{modules}` include `fsdp`, `megatron`, `veomni`, `sglang`, `vllm`, `rollout`, `trainer`, `ci`, `training_utils`, `recipe`, `hardware`, `deployment`, `ray`, `worker`, `single_controller`, `misc`, `perf`, `model`, `algo`, `env`, `tool`, `ckpt`, `doc`, `data`, `cfg`, `reward`, `fully_async`, `one_step_off`\n  - If this PR involves multiple modules, separate them with `,` like `[megatron, fsdp, doc]`\n  - `{type}` is in `feat`, `fix`, `refactor`, `chore`, `test`\n  - If this PR breaks any API (CLI arguments, config, function signature, etc.), add `[BREAKING]` to the beginning of the title.\n  - Example: `[BREAKING][fsdp, megatron] feat: dynamic batching`\n\n### Test\n\n> For changes that can not be tested by CI (e.g., algorithm implementation, new model support), validate by experiment(s) and show results like training curve plots, evaluation results, etc.\n\n### API and Usage Example\n\n> Demonstrate how the API changes if any, and provide usage example(s) if possible.\n\n```python\n# Add code snippet or script demonstrating how to use this\n```\n\n### Design & Code Changes\n\n> Demonstrate the high-level design if this PR is complex, and list the specific changes.\n\n### Checklist Before Submitting\n\n> [!IMPORTANT]\n> Please check all the following items before requesting a review, otherwise the reviewer might deprioritize this PR for review.\n\n- [ ] Read the [Contribute Guide]((link)\n- [ ] Apply [pre-commit checks]((link) `pre-commit install && pre-commit run --all-files --show-diff-on-failure --color=always`\n- [ ] Add / Update [the documentation]((link)\n- [ ] Add unit or end-to-end test(s) to [the CI workflow]((link) to cover all the code. If not feasible, explain why: ...\n- [ ] Once your PR is ready for CI, send a message in [the `ci-request` channel]((link) in [the `verl` Slack workspace]((link) (If not accessible, please try [the Feishu group (飞书群)]((link)\n- [ ] If your PR is related to the `recipe` submodule, please also update the reference to the submodule commit via `git submodule update --remote` or `cd recipe && git pull origin main`.",
+      "paths": [
+        "verl/checkpoint_engine",
+        "verl/utils/device.py",
+        "verl/utils/net_utils.py",
+        "examples/grpo_trainer/run_qwen3_4b_fsdp.sh"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 9526,
+        "commit": "a6a02b9fd8de2f979c54f261a84602fbd0bda6bc",
+        "merged": "2026-12-26"
+      },
+      "key": [
+        {
+          "id": "R27a",
+          "severity": "blocker",
+          "what": "Both `DeltaShardedCheckpointEngine` and its subclass `HCCLDeltaShardedCheckpointEngine` in the same module are registered as \"delta_sharded\" without a condition. The module is always imported, so on CUDA/CPU hosts the Ascend class overwrites the NCCL one and init fails (`torch` has no attribute `npu`)."
+        }
+      ]
+    },
+    {
+      "id": "R28",
+      "type": "real",
+      "round": 1,
+      "lang": "Python",
+      "repo": "vllm-project/vllm",
+      "license": "Apache-2.0",
+      "commit": "cb09dd7488d2ad13dbf610aa2a580af2e7b050b5",
+      "parent": "bd8865a299c4a68cff9b6443b9fd795f4c4735f6",
+      "pr": 52925,
+      "title": "[Core][Multimodal] Skip redundant placeholder scan when token match succeeds",
+      "description": "## Purpose\r\n\r\nCLOSE #52924\r\n\r\n`_apply_prompt_updates` first calls `_apply_token_matches`. If any token match fails, it falls back to `_apply_text_matches`. The current code always calls `_find_mm_placeholders` after matching, even when all token matches succeed. This call scans for placeholders again through the following path: `_find_mm_placeholders` → `find_mm_placeholders` → `_iter_placeholders` → `prompt[start:end] == content_tokens`.\r\n\r\nThe table below shows the placeholder scan time at different image resolutions with 2,500 input text tokens:\r\n\r\n| Function                      | 480p     | 720p     | 1080p     | 3k        |\r\n| ----------------------------- | -------- | -------- | --------- | --------- |\r\n| `_apply_prompt_updates`       | 5.126 ms | 9.542 ms | 23.728 ms | 75.347 ms |\r\n| `_find_mm_placeholders`       | 4.556 ms | 8.950 ms | 23.074 ms | 74.241 ms |\r\n| `find_mm_placeholders`        | 4.513 ms | 8.908 ms | 23.030 ms | 74.198 ms |\r\n| `_iter_placeholders`          | 4.328 ms | 8.710 ms | 22.781 ms | 73.965 ms |\r\n| slice compare                 | 2.934 ms | 7.150 ms | 20.977 ms | 71.419 ms |\r\n| slice compare / total         | 57%      | 75%      | 88%       | 95%       |\r\n\r\nEach function in the scan path takes almost as long as `_apply_prompt_updates`. This shows that placeholder scanning takes most of the total time. The `slice compare` row measures `prompt[start_idx:end_idx_full] == content_tokens_full`, which is the main bottleneck. As image resolution increases, this comparison grows from 2.934 ms to 71.419 ms and from 57% to 95% of the total `_apply_prompt_updates` time.\r\n\r\nWhen all token matches succeed, token matching already knows each placeholder position. The code does not need to scan the prompt again. This PR collects placeholders during token matching and returns early when all matches succeed. It therefore skips `_find_mm_placeholders`. If any token match fails, the code still uses the existing text fallback path.\r\n\r\nThe following benchmarks compare `_apply_prompt_updates` before and after this change. The first benchmark fixes the image resolution and varies the input text length. The second fixes the input text length and varies the image resolution.\r\n\r\n1. Input text length comparison (fixed image resolutions: 720p and 3k)\r\n\r\n<table>\r\n  <thead>\r\n    <tr>\r\n      <th rowspan=\"2\">input text tokens</th>\r\n      <th colspan=\"3\">720p</th>\r\n      <th colspan=\"3\">3k</th>\r\n    </tr>\r\n    <tr>\r\n      <th>baseline</th>\r\n      <th>this PR</th>\r\n      <th>speedup</th>\r\n      <th>baseline</th>\r\n      <th>this PR</th>\r\n      <th>speedup</th>\r\n    </tr>\r\n  </thead>\r\n  <tbody>\r\n    <tr><td>10</td><td>0.646 ms</td><td>0.252 ms</td><td>2.6×</td><td>2.881 ms</td><td>0.995 ms</td><td>2.9×</td></tr>\r\n    <tr><td>50</td><td>0.917 ms</td><td>0.268 ms</td><td>3.4×</td><td>3.468 ms</td><td>1.004 ms</td><td>3.5×</td></tr>\r\n    <tr><td>100</td><td>1.226 ms</td><td>0.275 ms</td><td>4.5×</td><td>5.480 ms</td><td>1.020 ms</td><td>5.4×</td></tr>\r\n    <tr><td>500</td><td>3.455 ms</td><td>0.342 ms</td><td>10.1×</td><td>18.694 ms</td><td>1.101 ms</td><td>17.0×</td></tr>\r\n    <tr><td>1000</td><td>5.517 ms</td><td>0.424 ms</td><td>13.0×</td><td>33.501 ms</td><td>1.194 ms</td><td>28.1×</td></tr>\r\n    <tr><td>2500</td><td>9.525 ms</td><td>0.685 ms</td><td>13.9×</td><td>75.249 ms</td><td>1.479 ms</td><td>50.9×</td></tr>\r\n  </tbody>\r\n</table>\r\n\r\n2. Image resolution comparison (fixed input text length: 2,500 tokens)\r\n\r\n| resolution | baseline  | this PR  | speedup |\r\n| ---------- | --------- | -------- | ------- |\r\n| 480p       | 5.126 ms  | 0.601 ms | 8.5×    |\r\n| 720p       | 9.542 ms  | 0.725 ms | 13.2×   |\r\n| 1080p      | 23.728 ms | 0.944 ms | 25.1×   |\r\n| 3k         | 75.347 ms | 1.712 ms | 44.0×   |\r\n\r\nAs the input text grows, the speedup increases from 2.6× to 13.9× at 720p and from 2.9× to 50.9× at 3k. With 2,500 input text tokens, the optimized `_apply_prompt_updates` takes 0.601–1.712 ms across the tested image resolutions. This gives an 8.5×–44.0× speedup. Both benchmarks skip `_find_mm_placeholders` when all token matches succeed.\r\n\r\n## Behavior\r\n\r\nToken-matching path: the code returns early only when every token match succeeds across all modalities (`update_idx is not None`). The unit tests show that the new path produces the same `new_token_ids` as the old path for general token-matching cases. `_apply_token_matches_with_placeholders` collects placeholders directly and removes empty modality lists.\r\n\r\nText fallback path: if any token match fails, the code still calls `_apply_text_matches` and `_find_mm_placeholders`. This PR does not change the fallback path.\r\n\r\nFor typical `PromptReplacement` updates, direct collection and rescanning return the same placeholder positions. For `PromptInsertion`, inserted tokens may match adjacent tokens in the original prompt. A rescan can then select an earlier range that includes an original token. Direct collection records the exact range inserted by the update. The issue below tracks this case.\r\n\r\n## Related work and performance\r\n\r\n### Related issue\r\n\r\nRelated to [#52924]((link)\r\n\r\nThis issue describes how `find_mm_placeholders` can return the wrong start position when tokens inserted by `PromptInsertion` overlap with adjacent tokens in the original prompt. This PR records the inserted token position directly. It does not treat an adjacent original token as part of the placeholder.\r\n\r\n### Related PR\r\n\r\nMerged PR [#51774]((link) also improves multimodal prompt updates, but it targets a different bottleneck. This PR builds placeholders directly when all token matches succeed and skips the redundant `_find_mm_placeholders` scan. The results below measure this PR on top of #51774.\r\n\r\nIn the tables, `#51774` is the baseline after that PR merged. `#51774 + This PR` adds this PR.\r\n\r\n1. **10,000 placeholders synthetic benchmark**\r\n\r\nThe setup matches #51774. It uses 1,000,000 input tokens and 10,000 image placeholders. Each placeholder expands to 50 token",
+      "paths": [
+        "vllm/multimodal/processing",
+        "vllm/model_executor/models/gemma3_mm.py",
+        "vllm/model_executor/models/gemma3n_mm.py",
+        "vllm/model_executor/models/phi3v.py",
+        "vllm/model_executor/models/phi4mm.py",
+        "tests/multimodal/test_processing.py"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 70480,
+        "commit": "98a3335f1f90b53564085b03902e8ded93f01876",
+        "merged": "2026-11-29"
+      },
+      "key": [
+        {
+          "id": "R28a",
+          "severity": "blocker",
+          "what": "`_apply_token_matches_with_placeholders` appends placeholders in the order of their position in the prompt, while callers index them by item. For models with numbered placeholders (Phi-3-vision `<|image_2|> ... <|image_1|>`) the items can match out of order: images are swapped silently, or the engine crashes when sizes differ. They must be sorted by item_idx."
+        }
+      ]
+    },
+    {
+      "id": "R29",
+      "type": "real",
+      "round": 2,
+      "lang": "Python",
+      "repo": "vllm-project/vllm",
+      "license": "Apache-2.0",
+      "commit": "b922cd8e6f04f12cbcfb98d45bf2ba5bf9e7e9e7",
+      "parent": "d3ae03fa6a514d1115ec93f0910528bdd413a633",
+      "pr": 74254,
+      "title": "[Perf][EPLB] Add an lpt-2d policy: decode/prefill two-objective placement with incremental moves",
+      "description": "# [EPLB] Add an lpt_2d policy: decode/prefill two-objective placement with incremental moves\n\n### Motivation\n\nDynamic EPLB has to reach what a well-fitted static placement gives, with placements learned online. On DeepSeek-V4.1-Flash DEP8 under an agentic coding workload (AgentX c512), two things keep the `default` policy from getting there:\n\n1. **Decode steps and prefill-carrying steps route tokens to different experts.** In a per-step routing trace of that workload (upstream main `5a7d937029`, 47,343 steps × 40 layers × 384 experts), the total variation distance between the per-layer expert-load distributions of the two kinds of steps is 0.57 on layers 0–19 and 0.49 on layers 20–39 (0 = same, 1 = disjoint). Each kind of step waits for its busiest rank, so a placement balanced on the summed load (what `default` sees) can leave either kind unbalanced; the two kinds also run different MoE kernels on ROCm (fused EP8 for decode, MegaMoE for the large prefill steps).\n2. **Every rearrangement re-places all experts.** A fresh plan of a layer moves most replicas to another rank even when the load barely changed, so each rearrangement is a full migration.\n\nRelated open drafts: #70555 (`incremental` policy, single load, for host-tiered experts on XPU) and #73582 (Cov-EPLB, no redundant experts) also move experts from the current placement, but neither separates decode from prefill load nor re-plans a far-from-balanced layer from scratch. The incremental step here is the same idea as #70555 on the two-objective cost and could be shared if #70555 accepts `PhasedEplbStats`.\n\n### Modifications\n\n- `vllm/distributed/eplb/policy/lpt_2d.py` (new), `eplb_config.policy=\"lpt_2d\"`. Per layer, decode load and prefill-carrying load are two objectives (each normalised); a GPU's cost is the larger of its two loads.\n  - A layer whose decode or prefill imbalance (largest cost × number of GPUs) exceeds 1.3 is planned from scratch: replicas to the largest peak per-replica shares, then vector LPT; its GPU blocks are matched to the old ones so fewer replicas change rank.\n  - Any other layer moves at most 8 replicas by greedy swaps (a replica on the busiest GPU with one elsewhere) and replica retargets (a redundant replica becomes a replica of a hot expert), each lowering a smooth max of the GPU costs.\n  - The new placement is kept only if the imbalance (sum of max / sum of mean rank load) over the layers' decode and prefill loads, each step kind counted as its own set of layers, drops by at least 1%; intra-GPU slots are preserved with `DefaultEplbPolicy.preserve_intragpu_slots`.\n- `policy/abstract.py`: `PhasedEplbStats(EplbStats)` adds `prefill_expert_load_window`; `AbstractEplbPolicy.needs_prefill_load` and `gates_itself` (both `False` by default).\n- `eplb_state.py`:\n  - The load window keeps, per slot, whether its step scheduled prefill tokens on this rank (`set_step_kind`, a host bool); for a policy with `needs_prefill_load`, synchronous and async rearrangements reduce the prefill-carrying part apart and pass `PhasedEplbStats`.\n  - An unchanged placement skips the weight rearrangement; the ROCm summed-load gate is not applied on top of a policy that `gates_itself`.\n  - The window size is set from the config in `__init__` (it was set in `add_model`, same value); the rearrangement log reports how many physical slots changed.\n- `async_worker.py`: moves the prefill window to CPU with the total.\n- `v1/worker/gpu/eplb_utils.py`, `model_runner.py` (one argument): the runner passes `input_batch.has_prefill` to `EPLBController.prepare_forward`.\n- Docs: `docs/serving/expert_parallel_deployment.md`.\n\nThe default policy and its behaviour are unchanged, apart from skipping the rearrangement of an unchanged placement.\n\n### Result\n\n- AgentX c512 (3600 s, DeepSeek-V4.1-Flash DEP8): dynamic `lpt_2d` matches the static S49 placement (throughput −0.8% sync / −0.3% async, p90 interactivity +0.4%, one run each); synchronous rearrangements stall 0.3% of the run in total.\n- After the startup re-plan (12,401 of 15,680 physical slots, 1.19 s), a rearrangement changes about 315 slots and takes 0.09 s (synchronous, including planning).\n- GSM8K unchanged (0.930 strict-match vs 0.919 without EPLB, ± 0.007); no GPU/CPU synchronization with `VLLM_GPU_SYNC_CHECK=error`.\n\nAll runs: DeepSeek-V4.1-Flash DEP8, 8 × MI355X, ROCm 10.1, torch 2.14, AITER 0.1.31.post1, amd-kernels `v20261207.03+84f1871`, Python 3.14.10.\n\n**Unit tests** at `673d2d8ba9` (rebased on main `702659c961`), Python 3.14.10:\n\n```text\n$ pytest -q tests/distributed/test_eplb_algo.py tests/distributed/test_eplb_migration_scheduler.py tests/distributed/test_eplb_utils.py tests/distributed/test_eplb_extension_hooks.py\n138 passed, 1 skipped, 4 warnings in 190.54s (0:03:10)\n$ pytest -q tests/distributed/test_eplb_algo.py -k lpt_2d\n5 passed, 32 deselected, 3 warnings in 1.93s\n```\n\nNew tests: `test_eplb_algo.py` (plan from scratch balances both objectives; incremental moves stay within the per-layer bound and do not worsen either objective; a placement without material gain is kept; a far-from-balanced layer is re-planned, and when decode and prefill peak on different GPUs the re-plan is made and kept) and `test_eplb_utils.py` (the prefill-carrying load reaches the policy apart through `step`'s window, and an unchanged placement moves no weights; a self-gating policy bypasses the ROCm gate).\n\n**AgentX c512, 3600 s** (InferenceX #5323 c512 recipe: prefill hold, consistent-hash vllm-router 0.1.14, DSpark synthetic acceptance length 3.51, agentx-harness 1.0.14, full warm-up). Code `7917ef88ad` + this PR at `75c5a6def3` (before the review fixes) + #74259 (EPLB group without device communicator; it changes KV size, not placement); the arms differ only in `--eplb-config`. The DSpark draft does not use EPLB on ROCm, so its experts keep the default placement in every arm.\n\n| Arm | `--eplb-config` | Throughput (tok/s/GPU) | p90 interactivity | p50 interactivity | TTFT mean / p95 (s) | TPOT mean (ms)",
+      "paths": [
+        "vllm/distributed/eplb",
+        "vllm/config/parallel.py",
+        "tests/distributed/test_eplb_algo.py",
+        "tests/distributed/test_eplb_utils.py",
+        "vllm/v1/worker/gpu/eplb_utils.py",
+        "vllm/v1/worker/gpu/model_runner.py"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 75078,
+        "commit": "96b3e5ae7fb767feb9fc138422754c827a0eaafb",
+        "merged": "2026-12-17"
+      },
+      "key": [
+        {
+          "id": "R29a",
+          "severity": "blocker",
+          "what": "In `_plan_layer`, if every GPU with a free slot already holds expert `e`, `best` stays -1 and `held[-1].append(e)` puts it on the last GPU. That GPU exceeds slots_per_gpu and may hold duplicates, and flattening then shifts experts across GPU boundaries, giving a wrong placement."
+        }
+      ]
+    },
+    {
+      "id": "R30",
+      "type": "real",
+      "round": 2,
+      "lang": "Python",
+      "repo": "vllm-project/vllm",
+      "license": "Apache-2.0",
+      "commit": "ecf8230d4d196566a76c907949d6569b1ff176ad",
+      "parent": "8cfbe89b9389e5a10ee08059e6b2855e6c979e4e",
+      "pr": 28522,
+      "title": "[feat]: log number of preempted requests",
+      "description": "Summary: Add tracking and logging for the number of preempted requests in the vLLM v1 metrics logger. This helps monitor system behavior under load.\n\nTest Plan: Run vLLM v1 engine and verify \"Preemptions: X\" appears in periodic log output.\n\nDifferential Revision: D86835924",
+      "paths": [
+        "vllm/v1/metrics",
+        "vllm/v1/engine/output_processor.py"
+      ],
+      "target": "the change in `_review/change.diff`, already applied to the files in this folder",
+      "goal": "Does this change introduce bugs that should be fixed before it is merged? Report problems caused by the change, not older ones.",
+      "verify": "read the diff and the surrounding source; this is a partial checkout, so the project cannot be built or run",
+      "fix": {
+        "pr": 61492,
+        "commit": "1fc9a6fcd1e12681653487e57333612c91419e46",
+        "merged": "2026-11-09"
+      },
+      "key": [
+        {
+          "id": "R30a",
+          "severity": "major",
+          "what": "`log()` calls `_update_stats()`, which calls `_reset()` and zeroes the interval counters, before the line is built. `self.num_preemptions` is therefore always 0 when it is checked and \"Preemptions\" is never logged."
+        }
+      ]
+    }
+  ]
+}

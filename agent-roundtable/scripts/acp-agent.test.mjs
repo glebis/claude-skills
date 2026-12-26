@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { AcpAgent } from './acp-agent.mjs';
+import { parseStatus } from './prompts.mjs';
 const fixture = fileURLToPath(new URL('./fixtures/fake-acp.mjs', import.meta.url));
 const make = mode => new AcpAgent('fake', { acp: [process.execPath, fixture, mode] }, process.cwd(), () => {}, { initializeMs: 2000, cancelGraceMs: 180, closeGraceMs: 50 });
 const gone = agent => assert.throws(() => process.kill(agent.proc.pid, 0), { code: 'ESRCH' });
@@ -87,4 +88,33 @@ test('model setup interrupted by close cannot report success', async () => {
   const starting = agent.start();
   while (!agent.configuring) await new Promise(resolve => setTimeout(resolve, 5));
   await agent.close(); await assert.rejects(starting); gone(agent);
+});
+
+for (const mode of ['split-tool', 'split-id']) test(`${mode}: a status block in a later message still parses, chunks of one message stay joined`, async t => {
+  const agent = make(mode); t.after(() => agent.close()); await agent.start();
+  const { text } = await agent.ask('audit', 1000);
+  assert.match(text, /^Checking\.\n\n```roundtable-status\n/);
+  const status = parseStatus(text); assert.equal(status.parsed, true, status.error); assert.equal(status.stance, 'converged');
+});
+
+test('without a pinned mode an auto-mode agent writes without asking (the hole the pin closes)', async t => {
+  const agent = makeModels('pins'); t.after(() => agent.close()); await agent.start();
+  assert.equal(JSON.parse((await agent.ask('write', 1000)).text).result, 'wrote without asking');
+});
+test('pinned model, effort and mode are applied before the first prompt; an in-target write is rejected', async t => {
+  const agent = makeModels('pins', { model: 'deep', effort: 'high', mode: 'default' }); t.after(() => agent.close()); await agent.start();
+  assert.deepEqual([agent.model, agent.effort, agent.mode], ['deep', 'high', 'default']);
+  assert.deepEqual(JSON.parse((await agent.ask('write', 1000)).text), { mode: 'default', effort: 'high', model: 'deep', result: 'no' });
+});
+for (const [mode, cfg, pattern] of [
+  ['pins', { effort: 'extreme' }, /unsupported effort/],
+  ['pins', { mode: 'readonly' }, /unsupported mode/],
+  ['pins-stuck', { mode: 'default' }, /mode selection mismatch/],
+  ['ok', { mode: 'default' }, /does not advertise ACP mode/],
+]) test(`a pin that cannot be applied stops startup: ${mode} ${JSON.stringify(cfg)}`, async () => {
+  const agent = makeModels(mode, cfg); await assert.rejects(agent.start(), pattern); gone(agent);
+});
+test('modelEnv hands the chosen model to the ACP process at launch', async t => {
+  const agent = makeModels('pins-env', { model: 'deep', modelEnv: 'FAKE_MODEL' }); t.after(() => agent.close()); await agent.start();
+  assert.equal((await agent.ask('env', 1000)).text, 'deep');
 });
