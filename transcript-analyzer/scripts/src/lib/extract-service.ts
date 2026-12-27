@@ -41,7 +41,7 @@ export async function processTranscript({
     };
   }
 
-  const MODEL = 'llama-3.3-70b';
+  const MODEL = 'gpt-oss-120b';
   const chunks = chunkTranscript(transcript, chunkSize);
   const allExtractions: Extraction[] = [];
   const suggestedTerms: GlossaryTerm[] = [];
@@ -56,7 +56,8 @@ export async function processTranscript({
 
     const extractionResponse = await cerebras.chat.completions.create({
       model: MODEL,
-      max_tokens: 4096,
+      max_tokens: 8192, // reasoning tokens count toward this limit
+      reasoning_effort: 'low',
       messages: [{
         role: 'user',
         content: buildExtractionPrompt(glossary, chunk, i + 1, chunks.length)
@@ -74,7 +75,8 @@ export async function processTranscript({
 
     const termResponse = await cerebras.chat.completions.create({
       model: MODEL,
-      max_tokens: 2048,
+      max_tokens: 6144,
+      reasoning_effort: 'low',
       messages: [{
         role: 'user',
         content: buildTermPrompt(chunk)

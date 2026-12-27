@@ -1,6 +1,6 @@
 ---
 name: nano-banana
-description: Generate and edit images using Google's Gemini image generation models (Nano Banana family). Supports style presets, platform-specific sizing (YouTube/slides/blog), variants, image editing via inlineData, reference images for style transfer, and organized output with metadata. Default model is Nano Banana 2 (gemini-3.1-flash-image-preview). Key is auto-decrypted via SOPS.
+description: Generate and edit images using Google's Gemini image generation models (Nano Banana family). Supports style presets, platform-specific sizing (YouTube/slides/blog), variants, image editing via inlineData, reference images for style transfer, and organized output with metadata. Default model is Nano Banana 2 (gemini-3.1-flash-image). Key is auto-decrypted via SOPS.
 ---
 
 # Nano Banana - Gemini Image Generation
@@ -62,8 +62,8 @@ scripts/nano_banana.py history -n 10
 
 | Model | Alias | Nano Banana Name | Use When |
 |-------|-------|-----------------|----------|
-| `gemini-3.1-flash-image-preview` (default) | `flash` | **Nano Banana 2** | Best instruction following, fast |
-| `gemini-3-pro-image-preview` | `pro` | **Nano Banana Pro** | Highest quality, text in images |
+| `gemini-3.1-flash-image` (default) | `flash` | **Nano Banana 2** | Best instruction following, fast |
+| `gemini-3-pro-image` | `pro` | **Nano Banana Pro** | Highest quality, text in images |
 | `gemini-2.5-flash-image` | `flash-2.5` | **Nano Banana** (original) | Legacy |
 
 Use via `--model flash|pro|flash-2.5` or full ID.

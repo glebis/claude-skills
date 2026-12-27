@@ -24,17 +24,19 @@ import subprocess
 import sys
 import time
 
+# Names are kept stable for callers. The IDs are ElevenLabs library voices that replace
+# the Default voices expiring on 2026-12-31.
 VOICE_MAP = {
-    "daniel": "onwK4e9ZLuTAKqWW03F9",
-    "alice": "Xb7hH8MSUJpSbSDYk0k2",
-    "matilda": "XrExE9yKIg1WjnnlVkGX",
-    "brian": "nPczCjzI2devNBz1zQrb",
-    "george": "JBFqnCBsd6RMkjVDRZzb",
-    "sarah": "EXAVITQu4vr4xnSDxMaL",
-    "roger": "CwhRBWXzGAHq8TQ4Fs17",
-    "eric": "cjVigY5qzO86Huf0OWal",
-    "bella": "hpp4J3VqNfWAUOO0d1Us",
-    "lily": "pFZP5JQG7iQjIQuC4Bku",
+    "daniel": "fnYMz3F5gMEDGMWcH1ex",   # Finley
+    "alice": "BFd5oBc2DDna33pSi4Gf",    # Alicia
+    "matilda": "QtY3JBOUKEB5xzrRfOKc",  # Maisie
+    "brian": "8dEUmyPMdDdK91vboYih",    # Sawyer
+    "george": "6WwXjDDEMyNmFG95zycZ",   # Eldrin
+    "sarah": "OZ0L6eISlOejga3XjDFt",    # Talia
+    "roger": "gOupLcAkjEnguROwi4oS",    # Darian
+    "eric": "l7kNoIfnJKPg7779LI2t",     # Eddie
+    "bella": "dsigZNN9uZvzbZVKvb6a",    # Bella (re-release)
+    "lily": "22N9cF8z0o7y23njdyaY",     # Florence
 }
 
 

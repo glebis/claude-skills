@@ -94,7 +94,7 @@ def test_run_init_wizard_writes_plaintext_env_with_keys(tmp_path, monkeypatch):
         str(home),
         str(env),
         "openrouter",
-        "anthropic/claude-opus-4",  # model default confirmed
+        "anthropic/claude-opus-4.7",  # model default confirmed
         "n",  # voice
         "n",  # smoke test
     ])
@@ -108,4 +108,4 @@ def test_run_init_wizard_writes_plaintext_env_with_keys(tmp_path, monkeypatch):
     body = env.read_text()
     assert "OPENROUTER_API_KEY=or-key-xyz" in body
     assert "LLM_PROVIDER=openrouter" in body
-    assert "OPENROUTER_MODEL=anthropic/claude-opus-4" in body
+    assert "OPENROUTER_MODEL=anthropic/claude-opus-4.7" in body

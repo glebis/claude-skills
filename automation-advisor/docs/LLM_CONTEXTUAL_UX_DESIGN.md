@@ -267,7 +267,7 @@ def suggest_stream():
         prompt = build_suggestion_prompt(session)
 
         with client.messages.stream(
-            model="claude-sonnet-4-5-20250929",
+            model="claude-sonnet-4-6",
             max_tokens=300,
             messages=[{"role": "user", "content": prompt}]
         ) as stream:
@@ -679,7 +679,7 @@ Output ONLY valid JSON:
 Max 4 suggestions. Be concise and actionable."""
 
     response = client.messages.create(
-        model="claude-sonnet-4-5-20250929",
+        model="claude-sonnet-4-6",
         max_tokens=500,
         messages=[{"role": "user", "content": prompt}]
     )

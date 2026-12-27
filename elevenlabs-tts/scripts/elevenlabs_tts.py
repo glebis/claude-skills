@@ -13,22 +13,23 @@ from elevenlabs.client import ElevenLabs
 # Load environment variables from .env
 load_dotenv()
 
-# Default voice IDs (popular choices)
+# Preset names are kept stable for callers. The IDs are ElevenLabs library voices that
+# replace the Default voices expiring on 2026-12-31.
 VOICE_PRESETS = {
-    "rachel": "21m00Tcm4TlvDq8ikWAM",  # Clear, professional female
-    "adam": "pNInz6obpgDQGcFmaJgB",    # Deep, male voice
-    "bella": "EXAVITQu4vr4xnSDxMaL",   # Warm, female voice
-    "elli": "MF3mGyEYCHffgLcfVOJA",    # Young, enthusiastic female
-    "josh": "TtoZ7RTFQ8zXByXW5WwW",    # Friendly male voice
-    "arnold": "pMsXgVXv3BLzUgSXRplF",  # Deep, powerful male
-    "ava": "Xb7hH8MSUJpSbvtk6coT",     # Expressive female voice
+    "rachel": "eLDc7xhWxG2FElT3kUTj",  # Janet: clear, professional female
+    "adam": "eGSd0uV8dNQnZuEEX9lu",    # Adam: firm, dominant male
+    "bella": "dsigZNN9uZvzbZVKvb6a",   # Bella: warm, bright female
+    "elli": "QtY3JBOUKEB5xzrRfOKc",    # Maisie: friendly, casual female
+    "josh": "l7kNoIfnJKPg7779LI2t",    # Eddie: natural, helpful male
+    "arnold": "8dEUmyPMdDdK91vboYih",  # Sawyer: deep storyteller male
+    "ava": "22N9cF8z0o7y23njdyaY",     # Florence: atmospheric British female
 }
 
 
 def generate_speech(
     text: str,
     voice_id: str = "rachel",
-    model: str = "eleven_monolingual_v1",
+    model: str = "eleven_multilingual_v2",
     stability: float = 0.5,
     similarity_boost: float = 0.75,
     output_path: str = "output.mp3",
@@ -39,7 +40,7 @@ def generate_speech(
     Args:
         text: Text to convert to speech
         voice_id: Voice ID or preset name (see VOICE_PRESETS). Default: 'rachel'
-        model: ElevenLabs model to use. Default: 'eleven_monolingual_v1'
+        model: ElevenLabs model to use. Default: 'eleven_multilingual_v2'
         stability: Voice stability (0.0 - 1.0). Default: 0.5
         similarity_boost: Voice similarity (0.0 - 1.0). Default: 0.75
         output_path: Path to save the audio file. Default: 'output.mp3'

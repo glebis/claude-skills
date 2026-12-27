@@ -5,7 +5,7 @@ vision-bench: Evaluate and compare images using vision LLMs as judges.
 Usage:
   python bench.py img1.png img2.png --criteria text_to_image --prompt "a cat in space"
   python bench.py img1.png --criteria document_ocr --judge gemini-3.5-flash-lite
-  python bench.py img1.png img2.png --judges gpt-4o gemini-3.5-flash-lite claude-opus-4-5-20251022
+  python bench.py img1.png img2.png --judges gpt-4o gemini-3.5-flash-lite claude-opus-4-8
 """
 import argparse
 import sys

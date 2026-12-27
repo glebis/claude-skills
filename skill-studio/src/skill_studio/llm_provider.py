@@ -41,7 +41,7 @@ class OpenRouterProvider:
             api_key=os.environ["OPENROUTER_API_KEY"],
             base_url="https://openrouter.ai/api/v1",
         )
-        self.model = model or os.environ.get("OPENROUTER_MODEL", "anthropic/claude-opus-4")
+        self.model = model or os.environ.get("OPENROUTER_MODEL", "anthropic/claude-opus-4.7")
         self.system_prompt = system_prompt
 
     def ask(self, history: list[dict], max_tokens: int = 600) -> str:

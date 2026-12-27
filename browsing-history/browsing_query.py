@@ -207,7 +207,7 @@ Example: ["Technology & Programming", "News & Current Events", ...]
     # Try llm CLI first, then fall back to domain-based categorization
     try:
         result = subprocess.run(
-            ["/opt/homebrew/bin/python3.11", "-m", "llm", "-m", "claude-3.5-haiku", prompt],
+            ["/opt/homebrew/bin/python3.11", "-m", "llm", "-m", "claude-haiku-4.5", prompt],
             capture_output=True,
             text=True,
             timeout=60

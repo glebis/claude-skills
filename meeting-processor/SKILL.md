@@ -20,7 +20,7 @@ Intelligent meeting transcript processor that auto-detects meeting type and appl
 pip install openai pyyaml
 ```
 
-Requires `CEREBRAS_API_KEY` environment variable (uses Cerebras API with llama-3.3-70b).
+Requires `CEREBRAS_API_KEY` environment variable (uses Cerebras API with gpt-oss-120b).
 
 ## Supported Meeting Types
 

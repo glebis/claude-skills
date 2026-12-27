@@ -48,10 +48,10 @@ CONFIG_FILE = CONFIG_DIR / "config.yaml"
 HISTORY_FILE = CONFIG_DIR / "history.jsonl"
 LAST_RUN_FILE = CONFIG_DIR / "last.json"
 
-DEFAULT_MODEL = "gemini-3.1-flash-image-preview"
+DEFAULT_MODEL = "gemini-3.1-flash-image"
 MODELS = {
-    "flash": "gemini-3.1-flash-image-preview",
-    "pro": "gemini-3-pro-image-preview",
+    "flash": "gemini-3.1-flash-image",
+    "pro": "gemini-3-pro-image",
     "flash-2.5": "gemini-2.5-flash-image",
 }
 

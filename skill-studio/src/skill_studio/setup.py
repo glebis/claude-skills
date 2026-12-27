@@ -66,7 +66,7 @@ def run_setup(
                 if "OPENROUTER_API_KEY" in rag_env:
                     entries["OPENROUTER_API_KEY"] = rag_env["OPENROUTER_API_KEY"]
                     entries.setdefault("LLM_PROVIDER", "openrouter")
-                    entries.setdefault("OPENROUTER_MODEL", "anthropic/claude-opus-4")
+                    entries.setdefault("OPENROUTER_MODEL", "anthropic/claude-opus-4.7")
                     print(f"   ✓ imported from {agency_rag_env}")
                     or_imported = True
                 else:
@@ -78,7 +78,7 @@ def run_setup(
         if key:
             entries["OPENROUTER_API_KEY"] = key
             entries.setdefault("LLM_PROVIDER", "openrouter")
-            entries.setdefault("OPENROUTER_MODEL", "anthropic/claude-opus-4")
+            entries.setdefault("OPENROUTER_MODEL", "anthropic/claude-opus-4.7")
 
     print("\n3. Anthropic API key (optional — only needed if you set LLM_PROVIDER=anthropic)")
     existing = os.environ.get("ANTHROPIC_API_KEY")

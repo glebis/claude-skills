@@ -77,7 +77,7 @@ Per-skill setup (API keys, Python/Node deps) is documented in each skill's `SKIL
 | [zoom](./zoom/) | Create/manage Zoom meetings, access cloud recordings and transcripts |
 | [meeting-prep](./meeting-prep/) | Pull Cal.com bookings, research participants, audit past sessions, write prep notes |
 | [meeting-processor](./meeting-processor/) | Auto-detect meeting type and extract type-specific structured summaries |
-| [transcript-analyzer](./transcript-analyzer/) | Decisions, action items, opinions, terminology via Cerebras llama-3.3-70b |
+| [transcript-analyzer](./transcript-analyzer/) | Decisions, action items, opinions, terminology via Cerebras gpt-oss-120b |
 | [coaching-session-summarizer](./coaching-session-summarizer/) | Summarize coaching/therapy transcripts after a Fathom/Granola sync |
 | [session-anonymizer](./session-anonymizer/) | Three-layer PII anonymization (Natasha NER + privacy filter + local LLM) |
 | [youtube-transcript](./youtube-transcript/) | Transcript + metadata → Obsidian markdown, no video download |

@@ -6,13 +6,13 @@ Pre-configured voices available through the skill with sensible defaults:
 
 | Preset | Voice ID | Description |
 |--------|----------|-------------|
-| rachel | 21m00Tcm4TlvDq8ikWAM | Clear, professional female voice |
-| adam | pNInz6obpgDQGcFmaJgB | Deep, authoritative male voice |
-| bella | EXAVITQu4vr4xnSDxMaL | Warm, friendly female voice |
-| elli | MF3mGyEYCHffgLcfVOJA | Young, enthusiastic female voice |
-| josh | TtoZ7RTFQ8zXByXW5WwW | Friendly, conversational male voice |
-| arnold | pMsXgVXv3BLzUgSXRplF | Deep, powerful male voice |
-| ava | Xb7hH8MSUJpSbvtk6coT | Expressive, dynamic female voice |
+| rachel | eLDc7xhWxG2FElT3kUTj | Clear, professional female voice (Janet) |
+| adam | eGSd0uV8dNQnZuEEX9lu | Firm, dominant male voice (Adam) |
+| bella | dsigZNN9uZvzbZVKvb6a | Warm, bright female voice (Bella) |
+| elli | QtY3JBOUKEB5xzrRfOKc | Friendly, casual female voice (Maisie) |
+| josh | l7kNoIfnJKPg7779LI2t | Natural, helpful male voice (Eddie) |
+| arnold | 8dEUmyPMdDdK91vboYih | Deep storyteller male voice (Sawyer) |
+| ava | 22N9cF8z0o7y23njdyaY | Atmospheric British female voice (Florence) |
 
 ## Voice Parameters
 
@@ -29,9 +29,11 @@ Controls how closely the voice matches the preset. Default: 0.75
 
 ## Models
 
-- `eleven_monolingual_v1` - Standard English model (default)
-- `eleven_multilingual_v1` - Supports multiple languages
-- `eleven_multilingual_v2` - Latest multilingual model
+- `eleven_multilingual_v2` - Multilingual model (default)
+- `eleven_flash_v2_5` - Faster multilingual model
+- `eleven_v4` - Expressive model
+
+The `eleven_monolingual_v1` and `eleven_multilingual_v1` models have been removed by ElevenLabs.
 
 ## Usage Examples
 
