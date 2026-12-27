@@ -18,7 +18,9 @@ const RULES = `Ground rules:
 \`\`\`roundtable-status
 {"stance": "open", "blocking": ["{PREFIX}-2: <one-line reason>"], "new_issues": ["{PREFIX}-4"], "resolved": []}
 \`\`\`
-"stance" is "converged" or "open"; the three lists hold strings. Use "converged" only if you have no blocking objection to the current shared picture, and then "blocking" must be empty.`;
+"stance" is "converged" or "open"; the three lists hold strings. The vote is about whether the reviewers agree, not whether the code is fixed: nobody fixes anything during this audit.
+- "converged": you accept the current shared findings, their severity and the proposed fixes. "blocking" must then be empty. A defect everyone agrees on does not keep you open, even if it is a blocker for the code and still unfixed; it stays in your findings and becomes a task.
+- "open": you dispute a finding, its severity or a proposed fix, or a serious issue has no agreed fix yet. Put only those in "blocking".`;
 
 export function rules(prefix) {
   return RULES.replaceAll("{PREFIX}", prefix);
@@ -48,7 +50,7 @@ ${note}
 ${peerText}
 
 ## Your task
-For every peer finding say agree / disagree / refine, with evidence. Drop or revise your own findings that were refuted. Add only genuinely new issues. Then list what you still consider blocking.`;
+For every peer finding say agree / disagree / refine, with evidence. Drop or revise your own findings that were refuted. Add only genuinely new issues. Then list what is still disputed or has no agreed fix; only that goes in "blocking".`;
 }
 
 export function vetoPrompt({ synthesis, prefix, context = null, panel = [] }) {

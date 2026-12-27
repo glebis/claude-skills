@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AcpAgent } from './acp-agent.mjs';
 import { HeadlessAgent } from './headless.mjs';
 import { Participant } from './recovery.mjs';
-import { setup, loadModelConfig, withModelConfig } from './setup.mjs';
+import { setup, loadModelConfig, withModelConfig, aliasWarning } from './setup.mjs';
 import { atomicWrite, assertFreshRun, waitForFile, fingerprint } from './safeguards.mjs';
 import { openingPrompt, critiquePrompt, vetoPrompt, parseStatus } from './prompts.mjs';
 import { assessConsensus, blockingIds, isDeadlock } from './consensus.mjs';
@@ -16,8 +16,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const REGISTRY = JSON.parse(readFileSync(join(HERE, '..', 'agents.json'), 'utf8'));
 const ROLES = ['auditor', 'devils-advocate', 'architect', 'qa'];
 const now = () => new Date().toISOString();
-export const DEFAULTS = { agents: 'codex,cmd', format: 'panel', rounds: '3', 'min-rounds': '2', mode: 'auto', transport: 'auto',
-  cwd: process.cwd(), 'turn-timeout': '900', 'drain-timeout': '30', 'kill-grace': '5', 'budget-min': '60', 'wait-timeout': '3600', 'no-veto': false };
+export const DEFAULTS = { agents: 'claude,pi,antigravity', format: 'panel', rounds: '3', 'min-rounds': '2', mode: 'auto', transport: 'auto',
+  cwd: process.cwd(), 'turn-timeout': '1800', 'drain-timeout': '30', 'kill-grace': '5', 'budget-min': '120', 'wait-timeout': '3600', 'no-veto': false };
 
 // Timing knobs handed to every adapter: how long a cancelled ACP turn may drain
 // before its session is discarded, and how long a process gets between SIGTERM
@@ -69,6 +69,7 @@ export async function run(input, { registry = REGISTRY, createAgent, signal } = 
   const save = () => atomicWrite(join(runDir, 'state.json'), JSON.stringify(state, null, 2));
   const warn = message => { if (!state.warnings.includes(message)) { state.warnings.push(message); log(message); } };
   if (baseline.errors.length) warn(`Baseline edit coverage ${baseline.coverage.status}: ${baseline.errors.join('; ')}`);
+  for (const id of ids) { const message = aliasWarning(id, registry[id]); if (message) warn(message); }
   if (opt.format === 'roles' && !opt.roles) warn('Roles assigned by agent position; use --roles to select explicitly');
   const roles = opt.roles ? opt.roles.split(',').map(s => s.trim()) : ROLES;
   if (!roles.length || roles.some(role => !role)) throw new Error('Empty role');
@@ -101,7 +102,7 @@ export async function run(input, { registry = REGISTRY, createAgent, signal } = 
         factory: (transport, context) => createAgent ? createAgent(id, transport, context) :
           new (transport === 'acp' ? AcpAgent : HeadlessAgent)(id, registry[id], cwd, log, { ...agentOptions(opt), ...context, runDir }),
         onUpdate: health => {
-          state.agents[id] = { ...state.agents[id], ...health, live: !health.dropped, role, requestedModel: registry[id].model ?? null };
+          state.agents[id] = { ...state.agents[id], ...health, live: !health.dropped, role, requestedModel: registry[id].model ?? null, requestedEffort: registry[id].effort ?? null };
           if (!health.ok && latest[id]) latest[id].status = null;
           for (const what of health.degradedWhat ?? []) {
             if (state.degraded.some(d => d.agent === id && d.what === what)) continue;
@@ -121,7 +122,7 @@ export async function run(input, { registry = REGISTRY, createAgent, signal } = 
           log(`${id} ${scope} failed attempt ${attempt.failedAttempts}: ${attempt.error}`);
         },
       });
-      state.agents[id] = { ...participants[id].state, role, requestedModel: registry[id].model ?? null, live: true };
+      state.agents[id] = { ...participants[id].state, role, requestedModel: registry[id].model ?? null, requestedEffort: registry[id].effort ?? null, live: true };
     }
     const started = await Promise.allSettled(ids.map(id => participants[id].start()));
     started.forEach((result, i) => { if (result.status === 'rejected') warn(`${ids[i]} startup failed: ${result.reason.message}`); });

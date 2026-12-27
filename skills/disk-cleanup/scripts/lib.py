@@ -195,6 +195,28 @@ def scan_downloads(spec: dict) -> list[Path]:
     return sorted(hits, key=lambda x: str(x))
 
 
+def rust_target_dirs(target: dict) -> tuple[list[Path], list[Path]]:
+    """Cargo build dirs under the target's find root → (eligible, active).
+
+    A `target/` dir counts only if cargo made it: its parent has Cargo.toml or it holds
+    CACHEDIR.TAG (avoids Maven/other dirs named `target`). Projects built within
+    `skip_active_days` (mtime of target/.rustc_info.json or debug/release) are returned
+    as `active` and never cleaned — rebuilding an in-use project costs real time."""
+    import time
+    f = target["find"]
+    roots = load_config().get("projects_roots", []) if f["root"] == "@projects" else [f["root"]]
+    cutoff = time.time() - target.get("skip_active_days", 7) * 86400
+    eligible, active = [], []
+    for root in roots:
+        for p in find_dirs(root, "target", f.get("maxdepth", 6), f.get("min_mb", 200)):
+            if not ((p.parent / "Cargo.toml").exists() or (p / "CACHEDIR.TAG").exists()):
+                continue
+            stamps = [p / ".rustc_info.json", p / "debug", p / "release"]
+            newest = max((s.stat().st_mtime for s in stamps if s.exists()), default=0)
+            (active if newest >= cutoff else eligible).append(p)
+    return sorted(set(eligible), key=str), sorted(set(active), key=str)
+
+
 def last_used_days(paths: list[Path]) -> int | None:
     """Days since the newest access-time (atime) among files under the given paths, as a proxy
     for 'last used' — reading a model's weight file updates atime on APFS. None if nothing found.
@@ -235,6 +257,25 @@ def mole_days_since_last_run() -> int | None:
     return int((time.time() - marker.stat().st_mtime) / 86400)
 
 
+def is_stale(path: Path, days: float) -> bool:
+    """True only if NOTHING under `path` (itself included) was modified within `days`.
+    A dir's own mtime changes only when direct children are added/removed, so a live session
+    writing deep inside would look stale — walk the whole tree (lstat, no symlink follow).
+    Any unreadable entry counts as fresh: when unsure, keep."""
+    import time
+    cutoff = time.time() - days * 86400
+    try:
+        if os.lstat(path).st_mtime >= cutoff:
+            return False
+        for root, dirs, files in os.walk(path, followlinks=False):
+            for n in dirs + files:
+                if os.lstat(os.path.join(root, n)).st_mtime >= cutoff:
+                    return False
+    except OSError:
+        return False
+    return True
+
+
 def resolve_target_paths(target: dict) -> list[Path]:
     """Expand a target's paths/find spec into concrete, deduped, sorted existing paths."""
     out: list[Path] = []
@@ -245,6 +286,8 @@ def resolve_target_paths(target: dict) -> list[Path]:
         for root in roots:
             out += find_dirs(root, f["name"], f.get("maxdepth", 4), f.get("min_mb", 50))
         out = sorted(set(out), key=str)
+    elif method == "cargo-clean":
+        out = rust_target_dirs(target)[0]
     elif method == "downloads-scan":
         out = scan_downloads(load_config().get("downloads_scan", {}))
     elif method == "simctl":
@@ -259,6 +302,8 @@ def resolve_target_paths(target: dict) -> list[Path]:
                 out.extend(Path(m) for m in sorted(_glob.glob(str(ep))))
             elif ep.exists():
                 out.append(ep)
+        if target.get("stale_days"):
+            out = [p for p in out if is_stale(p, target["stale_days"])]
     # dedupe by canonical path, then drop any path nested under another already kept (no double-count)
     seen: dict[str, Path] = {}
     for p in out:

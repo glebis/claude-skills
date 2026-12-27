@@ -1,5 +1,5 @@
 {
-  "_comment": "Agent registry. transport = default transport (acp | headless). acp = command that speaks ACP over stdio. headless = CLI adapter with native resume: start runs a new CLI session, resume continues it by id. Placeholders: {out} temp file for the final message, {cwd} target dir, {session} native session id, {promptFile} file holding the prompt. The prompt never goes through argv: input is stdin (default) or file. output = codex-jsonl | json | text (text cannot resume). authMethod is sent with ACP authenticate when session/new fails with the auth-required code and the agent advertises that method.",
+  "_comment": "Agent registry. transport = default transport (acp | headless). acp = command that speaks ACP over stdio. headless = CLI adapter with native resume: start runs a new CLI session, resume continues it by id. Placeholders: {out} temp file for the final message, {cwd} target dir, {session} native session id, {promptFile} file holding the prompt, {skill} this skill's folder. The prompt never goes through argv: input is stdin (default) or file. output = codex-jsonl | pi-jsonl | json | text (text cannot resume). model, effort and mode are pinned on every session, so the user's own CLI settings do not decide them; mode is ACP only. modelEnv = variable that also gets the model at ACP launch. modelAliases = names that trigger a warning. effortArgs = headless flags for effort. authMethod is sent with ACP authenticate when session/new fails with the auth-required code and the agent advertises that method.",
   "codex": {
     "label": "Codex",
     "transport": "headless",
@@ -7,6 +7,7 @@
     "headless": {
       "start": ["codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only", "-C", "{cwd}", "-o", "{out}", "-"],
       "resume": ["codex", "exec", "resume", "--json", "--skip-git-repo-check", "-c", "sandbox_mode=\"read-only\"", "-o", "{out}", "{session}", "-"],
+      "effortArgs": ["-c", "model_reasoning_effort=\"{effort}\""],
       "input": "stdin",
       "output": "codex-jsonl"
     }
@@ -18,9 +19,31 @@
     "headless": {
       "start": ["cmd", "-p", "--output-format", "json", "--permission-mode", "plan", "--trust", "--skip-onboarding", "--max-turns", "60"],
       "resume": ["cmd", "-p", "--output-format", "json", "--permission-mode", "plan", "--trust", "--skip-onboarding", "--max-turns", "60", "--resume", "{session}"],
+      "effortArgs": ["--effort", "{effort}"],
       "input": "stdin",
       "output": "json"
     }
+  },
+  "pi": {
+    "label": "pi (DeepSeek)",
+    "transport": "headless",
+    "model": "roundtable-ollama/deepseek-v4.1-flash:1214-cloud",
+    "effort": "high",
+    "headless": {
+      "start": ["pi", "-p", "--mode", "json", "--tools", "read,grep,find,ls", "--no-extensions", "-e", "{skill}/scripts/pi-ollama.ts", "--no-mcp", "--no-skills", "--no-approve"],
+      "resume": ["pi", "-p", "--mode", "json", "--tools", "read,grep,find,ls", "--no-extensions", "-e", "{skill}/scripts/pi-ollama.ts", "--no-mcp", "--no-skills", "--no-approve", "--session", "{session}"],
+      "effortArgs": ["--thinking", "{effort}"],
+      "input": "stdin",
+      "output": "pi-jsonl"
+    }
+  },
+  "antigravity": {
+    "label": "Antigravity (Gemini Helium)",
+    "transport": "acp",
+    "model": "gemini-helium",
+    "effort": "high",
+    "mode": "default",
+    "acp": ["agy", "acp"]
   },
   "gemini": {
     "label": "Gemini CLI",
@@ -36,10 +59,16 @@
   "claude": {
     "label": "Claude Code",
     "transport": "acp",
+    "model": "claude-opus-5-6",
+    "effort": "high",
+    "mode": "default",
+    "modelEnv": "ANTHROPIC_MODEL",
+    "modelAliases": ["default", "best", "opus", "opusplan", "sonnet", "haiku", "fable"],
     "acp": ["claude-agent-acp"],
     "headless": {
       "start": ["claude", "-p", "--output-format", "json", "--permission-mode", "plan"],
       "resume": ["claude", "-p", "--output-format", "json", "--permission-mode", "plan", "--resume", "{session}"],
+      "effortArgs": ["--effort", "{effort}"],
       "input": "stdin",
       "output": "json"
     }

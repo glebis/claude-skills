@@ -7,7 +7,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { AcpAgent } from './acp-agent.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { run } from './roundtable.mjs';
+import { run, DEFAULTS } from './roundtable.mjs';
 import { atomicWrite } from './safeguards.mjs';
 
 function setup(agents = 'a,b') {
@@ -165,4 +165,14 @@ test('saved model choices apply to actual fake ACP sessions and appear in run st
   assert.equal(state.agents.a.requestedModel, 'deep'); assert.equal(state.agents.a.model, 'deep');
   assert.equal(state.agents.b.requestedModel, 'fast'); assert.equal(state.agents.b.model, 'fast');
   assert.equal(readFileSync(join(s.runDir, 'rounds', 'r1-a.md'), 'utf8'), 'deep');
+});
+
+test('run records effective effort, warns about an alias, and defaults allow long turns', async () => {
+  const s = setup();
+  const fixture = fileURLToPath(new URL('./fixtures/fake-acp.mjs', import.meta.url));
+  const registry = Object.fromEntries(['a', 'b'].map(id => [id, { label: id, acp: [process.execPath, fixture, 'pins'], model: 'deep', effort: 'high', mode: 'default', modelAliases: id === 'a' ? ['deep'] : [] }]));
+  const state = await run({ ...s.options, rounds: '1', 'min-rounds': '1' }, { registry });
+  assert.equal(state.agents.a.requestedEffort, 'high'); assert.equal(state.agents.a.effort, 'high');
+  assert.equal(state.warnings.filter(w => /alias/.test(w)).length, 1);
+  assert.equal(DEFAULTS['turn-timeout'], '1800'); assert.equal(DEFAULTS['budget-min'], '120');
 });

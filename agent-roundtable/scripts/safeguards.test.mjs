@@ -12,11 +12,15 @@ function repo() {
   writeFileSync(join(dir, 'tracked'), 'baseline'); writeFileSync(join(dir, '.gitignore'), 'ignored\n');
   git(dir, 'add', '.'); git(dir, 'commit', '-m', 'fixture'); return dir;
 }
-test('permissions allow known reads/execute/other in target, reject unknown and incomplete mutations', () => {
+test('permissions allow reads and execute; reject mode switches and ambiguous or in-scope writes', () => {
   const cwd = temporary(), run = join(cwd, 'run'), outside = temporary();
-  for (const kind of ['read', 'search', 'think', 'fetch', 'execute', 'other', 'switch_mode']) assert.equal(permissionAllowed({kind, locations:[{path:cwd}]},cwd,run),true);
-  for (const kind of [undefined, '', 'future']) assert.equal(permissionAllowed({kind},cwd,run),false);
+  for (const kind of ['read', 'search', 'think', 'fetch', 'execute']) assert.equal(permissionAllowed({kind, locations:[{path:cwd}]},cwd,run),true);
+  for (const kind of [undefined, '', 'future', 'switch_mode']) assert.equal(permissionAllowed({kind},cwd,run),false);
   assert.equal(permissionAllowed({kind:'edit'},cwd,run),false);
+  assert.equal(permissionAllowed({kind:'other'},cwd,run),false);
+  assert.equal(permissionAllowed({kind:'other',locations:[{path:cwd}]},cwd,run),false);
+  assert.equal(permissionAllowed({kind:'other',locations:[{path:join(outside,'notes')}]},cwd,run),true);
+  assert.equal(permissionAllowed({kind:'switch_mode',locations:[{path:outside}]},cwd,run),false);
   assert.equal(permissionAllowed({kind:'edit',locations:[{path:'new'}]},cwd,run),false);
   assert.equal(permissionAllowed({kind:'move',locations:[{path:outside},{path:cwd}]},cwd,run),false);
   assert.equal(permissionAllowed({kind:'edit',locations:[{path:join(outside,'new')}]},cwd,run),true);

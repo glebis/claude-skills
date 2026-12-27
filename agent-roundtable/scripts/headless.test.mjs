@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { HeadlessAgent, parseHeadlessOutput, substituteArgs } from './headless.mjs';
 
 const fake = `
@@ -89,4 +90,52 @@ test('configured model flag is preserved on initial and resumed headless turns',
     assert.deepEqual(JSON.parse((await agent.ask('one', 1000)).text), ['--model', 'provider/deep']);
     assert.deepEqual(JSON.parse((await agent.ask('two', 1000)).text), ['explicit', '--model', 'provider/deep']);
   } finally { await agent.close(); }
+});
+
+test('effort flags are sent on initial and resumed turns; an adapter without them is refused', async () => {
+  const source = `process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({type:'result',subtype:'success',sessionId:'explicit',stopReason:'end_turn',finalText:JSON.stringify(process.argv.slice(1))})));`;
+  const base = [process.execPath, '-e', source, '--'];
+  const headless = { start: base, resume: [...base, '{session}'], output: 'json', effortArgs: ['-c', 'level="{effort}"'] };
+  const agent = new HeadlessAgent('x', { effort: 'high', headless }, process.cwd());
+  try {
+    assert.deepEqual(JSON.parse((await agent.ask('one', 1000)).text), ['-c', 'level="high"']);
+    assert.deepEqual(JSON.parse((await agent.ask('two', 1000)).text), ['explicit', '-c', 'level="high"']);
+  } finally { await agent.close(); }
+  await assert.rejects(new HeadlessAgent('x', { effort: 'high', headless: { ...headless, effortArgs: undefined } }, process.cwd()).start(), /does not support an effort/);
+});
+
+const piEvents = (stopReason, { text = 'reply', errorMessage, aborted = false, before = [] } = {}) => [
+  { type: 'session', id: 'pi-id' }, { type: 'message_end', message: { role: 'user', content: [] } }, ...before,
+  { type: 'message_end', message: { role: 'assistant', stopReason, errorMessage, content: [{ type: 'thinking', thinking: 'secret' }, { type: 'text', text }] } },
+  { type: 'agent_settled', aborted }].map(e => JSON.stringify(e)).join('\n');
+test('pi: last assistant text and session id are returned without thinking; stop reasons map', () => {
+  assert.deepEqual(parseHeadlessOutput('pi-jsonl', piEvents('stop')), { text: 'reply', stopReason: 'end_turn', nativeSessionId: 'pi-id' });
+  assert.equal(parseHeadlessOutput('pi-jsonl', piEvents('length')).stopReason, 'max_tokens');
+  assert.equal(parseHeadlessOutput('pi-jsonl', piEvents('stop', { aborted: true })).stopReason, 'cancelled');
+});
+test('pi: a failed model call is an error even though the CLI exits 0, unless a retry succeeded', () => {
+  assert.throws(() => parseHeadlessOutput('pi-jsonl', piEvents('error', { errorMessage: '401: bad key' })), /401: bad key/);
+  const failed = { type: 'message_end', message: { role: 'assistant', stopReason: 'error', errorMessage: 'overloaded', content: [] } };
+  assert.equal(parseHeadlessOutput('pi-jsonl', piEvents('stop', { before: [failed] })).text, 'reply');
+  assert.throws(() => parseHeadlessOutput('pi-jsonl', JSON.stringify({ type: 'session', id: 'x' })), /without a terminal/);
+});
+
+test('pi: repeated partial updates are discarded as they stream; split characters survive', async () => {
+  const source = `process.stdin.resume();process.stdin.on('end',()=>{const l=o=>JSON.stringify(o)+'\\n';
+    const out=Buffer.from(l({type:'session',id:'pi-id'})+l({type:'message_update',junk:'not kept'})+l({type:'message_end',message:{role:'assistant',stopReason:'stop',content:[{type:'text',text:'naïve – ok'}]}})+l({type:'agent_settled',aborted:false}));
+    const cut=out.indexOf(0xc3)+1; process.stdout.write(out.subarray(0,cut)); setTimeout(()=>process.stdout.write(out.subarray(cut)),50);});`;
+  const argv = [process.execPath, '-e', source, '--'];
+  let seen; const agent = new HeadlessAgent('pi', { headless: { start: argv, resume: [...argv, '{session}'], output: 'pi-jsonl' } }, process.cwd());
+  try { assert.equal((await agent.ask('hi', 2000)).text, 'naïve – ok'); assert.equal(agent.nativeSessionId, 'pi-id'); } finally { await agent.close(); }
+  // Without filtering, an unparsable partial update would fail the turn.
+  const broken = [process.execPath, '-e', source.replace("l({type:'message_update',junk:'not kept'})", `'{"type":"message_update", cut\\n'`), '--'];
+  const filtered = new HeadlessAgent('pi', { headless: { start: broken, resume: [...broken, '{session}'], output: 'pi-jsonl' } }, process.cwd());
+  try { seen = await filtered.ask('hi', 2000); assert.equal(seen.text, 'naïve – ok'); } finally { await filtered.close(); }
+});
+
+test('{skill} in an adapter resolves to the skill folder', async () => {
+  const source = `process.stdin.resume();process.stdin.on('end',()=>console.log(JSON.stringify({type:'result',subtype:'success',sessionId:'s',stopReason:'end_turn',finalText:process.argv[1]})));`;
+  const argv = [process.execPath, '-e', source, '--', '{skill}/agents.json'];
+  const agent = new HeadlessAgent('x', { headless: { start: argv, resume: [...argv, '{session}'], output: 'json' } }, process.cwd());
+  try { assert.ok(existsSync((await agent.ask('hi', 1000)).text)); } finally { await agent.close(); }
 });

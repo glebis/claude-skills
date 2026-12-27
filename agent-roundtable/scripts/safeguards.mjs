@@ -40,7 +40,7 @@ export async function waitForFile(path, timeoutMs, { signal, pollMs = 100, settl
 }
 
 const knownKinds = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'other', 'switch_mode']);
-const mutationKinds = new Set(['edit', 'delete', 'move']);
+const mutationKinds = new Set(['edit', 'delete', 'move', 'other']);
 function contains(parent, child) {
   const rel = relative(parent, child);
   return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`));
@@ -65,7 +65,7 @@ function canonical(path, depth = 0) {
   }
 }
 export function permissionAllowed(toolCall, cwd, runDir) {
-  if (!knownKinds.has(toolCall?.kind)) return false;
+  if (!knownKinds.has(toolCall?.kind) || toolCall.kind === 'switch_mode') return false;
   if (!mutationKinds.has(toolCall.kind)) return true;
   if (!Array.isArray(toolCall.locations) || toolCall.locations.length === 0) return false;
   try {
