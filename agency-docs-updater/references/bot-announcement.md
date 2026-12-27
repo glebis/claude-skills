@@ -36,3 +36,7 @@ Use PiBot's existing lab Telegram transport in `/Users/glebkalinin/ai_projects/p
 Keep a durable private publication receipt keyed by cohort + meeting + destination, with content hash, publication timestamp, status, and returned message ID/link. Check it before sending. Write a pending receipt before the external call; mark sent only after confirmation. A transport instance's in-memory dedupe key is insufficient across retries. If a request times out or a pending receipt already exists, inspect recent bot messages and reconcile; never blindly resend. New deployment commits alone do not justify a duplicate announcement.
 
 Verify the resulting message's sender, chat, links, button, and rich formatting in Telegram. Native rich articles can appear as `MessageMediaUnsupported` with empty text in older Telethon readers; inspect visually instead of treating this as send failure. Save the message ID and permalink in the receipt and Pipeline Report. If blocked, report the exact failed gate and retain the draft; do not claim the announcement was sent.
+
+Telethon read-back can fail with `database is locked` when another process holds the session. Don't break the lock; ask the user to look at the permalink.
+
+The receipt key is `feed|meeting|chat`, so Saturday 01 and advanced 01 never collide. For a second track, pass its own `--feed` and `--page`.
