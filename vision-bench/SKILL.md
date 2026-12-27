@@ -25,7 +25,7 @@ python bench.py img_a.png img_b.png \
 # Multi-judge consensus
 python bench.py img.png \
   --criteria portrait \
-  --judges gpt-4o gemini-3.5-flash-lite claude-opus-4-5-20251022
+  --judges gpt-4o gemini-3.5-flash-lite claude-opus-4-8
 
 # OpenRouter models (any vision-capable model)
 python bench.py img_a.png img_b.png \
@@ -62,7 +62,7 @@ Custom criteria: pass any `.yaml` file as `--criteria path/to/my.yaml`.
 | Prefix | Provider | Example |
 |--------|----------|---------|
 | `gpt-`, `o1`, `o3`, `o4` | OpenAI | `gpt-4o` |
-| `claude-` | Anthropic | `claude-sonnet-4-5-20251022` |
+| `claude-` | Anthropic | `claude-sonnet-4-6` |
 | `gemini-` | Google Gemini | `gemini-3.5-flash-lite` |
 | `pixtral-`, `mistral-`, `ministral-` | Mistral | `pixtral-12b-2409` |
 | `openrouter/` | OpenRouter (any model) | `openrouter/meta-llama/llama-4-maverick` |

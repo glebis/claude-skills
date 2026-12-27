@@ -50,7 +50,7 @@ All paths are overridable — no hard-coded user directories.
 | `SKILL_STUDIO_IMPORT_ENV` | unset | Optional dotenv to import `OPENROUTER_API_KEY` from during setup |
 | `SKILL_STUDIO_GROUNDWORK_ROOT` | unset | Optional groundwork root; feature disabled if unset |
 | `LLM_PROVIDER` | `openrouter` | `openrouter` \| `anthropic` |
-| `OPENROUTER_MODEL` | `anthropic/claude-opus-4` | Any OpenRouter model slug |
+| `OPENROUTER_MODEL` | `anthropic/claude-opus-4.7` | Any OpenRouter model slug |
 | `DEEPGRAM_VOICE` | `aura-asteria-en` | Voice-mode TTS voice |
 | `SKILL_STUDIO_QUIET` | unset | Set `=1` to silence Pipecat debug logs |
 

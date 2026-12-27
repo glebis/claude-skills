@@ -18,7 +18,7 @@ x-goog-api-key: YOUR_GEMINI_API_KEY
 | Model | Speed | Quality | Text Rendering | Best For |
 |-------|-------|---------|----------------|----------|
 | `gemini-2.5-flash-image` | Fast | Good | Basic | Iteration, bulk generation |
-| `gemini-3-pro-image-preview` | Slower | Excellent | Accurate | Final assets, text-heavy images |
+| `gemini-3-pro-image` | Slower | Excellent | Accurate | Final assets, text-heavy images |
 
 ## Request Format
 
@@ -105,7 +105,7 @@ The response may contain:
 ### Text in Images
 
 For images containing text (diagrams, logos, labels):
-- Use `gemini-3-pro-image-preview` for accurate text rendering
+- Use `gemini-3-pro-image` for accurate text rendering
 - Specify exact text in quotes: 'with the text "Hello World"'
 - Specify font style: "bold sans-serif text", "handwritten text"
 

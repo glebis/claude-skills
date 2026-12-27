@@ -28,8 +28,8 @@ DEFAULTS = {
             "style": 0.2,
             # applied on top when emotion markup is enabled (tags need room to act)
             "emotion_overrides": {"stability": 0.35, "style": 0.45},
-            # ElevenLabs premade voices as neutral defaults; `setup` replaces them
-            "voices": {"A": "pNInz6obpgDQGcFmaJgB", "B": "21m00Tcm4TlvDq8ikWAM"},
+            # ElevenLabs library voices (Adam, Janet) as neutral defaults; `setup` replaces them
+            "voices": {"A": "eGSd0uV8dNQnZuEEX9lu", "B": "eLDc7xhWxG2FElT3kUTj"},
         },
         "orpheus": {
             "backend": "groq",  # groq | local

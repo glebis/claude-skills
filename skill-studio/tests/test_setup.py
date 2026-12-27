@@ -72,7 +72,7 @@ def test_run_setup_imports_openrouter_from_agency_rag(tmp_path, monkeypatch):
     content = env_path.read_text()
     assert "OPENROUTER_API_KEY=or-key-from-rag" in content
     assert "LLM_PROVIDER=openrouter" in content
-    assert "OPENROUTER_MODEL=anthropic/claude-opus-4" in content
+    assert "OPENROUTER_MODEL=anthropic/claude-opus-4.7" in content
 
 
 def test_run_setup_openrouter_key_not_in_agency_rag(tmp_path, monkeypatch):

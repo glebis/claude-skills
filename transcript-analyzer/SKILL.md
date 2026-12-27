@@ -1,6 +1,6 @@
 ---
 name: transcript-analyzer
-description: This skill analyzes meeting transcripts to extract decisions, action items, opinions, questions, and terminology using Cerebras AI (llama-3.3-70b). Use this skill when the user asks to analyze a transcript, extract action items from meetings, find decisions in conversations, build glossaries from discussions, or summarize key points from recorded meetings.
+description: This skill analyzes meeting transcripts to extract decisions, action items, opinions, questions, and terminology using Cerebras AI (gpt-oss-120b). Use this skill when the user asks to analyze a transcript, extract action items from meetings, find decisions in conversations, build glossaries from discussions, or summarize key points from recorded meetings.
 ---
 
 # Transcript Analyzer
@@ -81,7 +81,7 @@ The tool generates markdown with:
    - chunks processed
    - extractions count by type
    - new terms discovered
-   - model used (llama-3.3-70b via Cerebras)
+   - model used (gpt-oss-120b via Cerebras)
    - token usage (input/output/total)
 
 2. **Extractions** - Categorized findings with confidence scores:

@@ -8,7 +8,7 @@ def test_openrouter_provider_ask(monkeypatch):
         choices=[MagicMock(message=MagicMock(content="test answer"))]
     )
     from skill_studio.llm_provider import OpenRouterProvider
-    p = OpenRouterProvider(system_prompt="sys", client=fake_client, model="anthropic/claude-opus-4")
+    p = OpenRouterProvider(system_prompt="sys", client=fake_client, model="anthropic/claude-opus-4.7")
     out = p.ask(history=[{"role": "user", "content": "hi"}])
     assert out == "test answer"
     # Verify system was prepended

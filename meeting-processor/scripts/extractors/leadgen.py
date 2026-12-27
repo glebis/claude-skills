@@ -77,12 +77,13 @@ Transcript:
 """
 
     response = client.chat.completions.create(
-        model="qwen-3-235b-a22b-instruct-2507",
-        max_tokens=2000,
+        model="gpt-oss-120b",
+        max_tokens=6000,  # reasoning tokens count toward this limit
+        extra_body={"reasoning_effort": "low"},
         messages=[{"role": "user", "content": prompt}]
     )
 
-    result_text = response.choices[0].message.content.strip()
+    result_text = (response.choices[0].message.content or '').strip()
 
     # Parse JSON response
     try:

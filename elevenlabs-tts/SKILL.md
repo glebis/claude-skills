@@ -22,12 +22,12 @@ To generate audio from text:
 Seven pre-configured voices are available. See `references/api_reference.md` for complete voice descriptions:
 
 - `rachel` (default) - Clear, professional female
-- `adam` - Deep, authoritative male
-- `bella` - Warm, friendly female
-- `elli` - Young, enthusiastic female
-- `josh` - Friendly, conversational male
-- `arnold` - Deep, powerful male
-- `ava` - Expressive, dynamic female
+- `adam` - Firm, dominant male
+- `bella` - Warm, bright female
+- `elli` - Friendly, casual female
+- `josh` - Natural, helpful male
+- `arnold` - Deep storyteller male
+- `ava` - Atmospheric British female
 
 ## Parameters
 
@@ -76,7 +76,7 @@ python scripts/elevenlabs_tts.py "" --list-voices
 - The script handles API communication with error reporting
 - Output directories are created automatically if they don't exist
 - Returns absolute path to generated audio file
-- Uses `eleven_monolingual_v1` model by default (can be overridden)
+- Uses `eleven_multilingual_v2` model by default (can be overridden)
 
 ## Resources
 

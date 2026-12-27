@@ -186,7 +186,7 @@ def run_init_wizard(
             entries["OPENROUTER_API_KEY"] = key
             entries["LLM_PROVIDER"] = "openrouter"
             entries["OPENROUTER_MODEL"] = _prompt(
-                "  OpenRouter model", "anthropic/claude-opus-4"
+                "  OpenRouter model", "anthropic/claude-opus-4.7"
             )
     elif provider == "anthropic":
         key = getpass.getpass("  ANTHROPIC_API_KEY (hidden, Enter to skip): ").strip()
