@@ -90,7 +90,7 @@
 
 ## Git push
 - Only stage pipeline-created files — never `git add .`
-- If remote is ahead: `git stash push`, `git pull --rebase`, push, `git stash pop`
+- If remote is ahead: rebase inside the temp worktree (SKILL Steps 5–6). Never stash, rebase or switch branches in the shared checkout; the earlier stash-and-pull advice here is superseded (see "Wrong branch + push" above)
 
 ## Step 2/3 environment pitfalls (seen 2026-05-30, Lab 05 #08)
 - **Preflight catches the first three (seen 2026-06-13).** `scripts/preflight.sh` checks youtube-uploader Python deps, the Playwright/chromium render path, and Groq key validity up front and prints the exact fix command. Run it before the pipeline (SKILL Step 0a). The items below are what it detects.
