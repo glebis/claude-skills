@@ -54,3 +54,6 @@ drafts/
 
 # Command Code local settings (per-machine permissions, taste)
 .commandcode/
+
+# agency-docs-updater run state/logs (real meeting data)
+agency-docs-updater/runs/
