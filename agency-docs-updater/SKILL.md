@@ -206,6 +206,7 @@ ${YOUTUBE_UPLOADER_DIR}/.venv/bin/python ${SKILLS_LOCAL_DIR}/agency-docs-updater
 - Gate: video present, not rejected/failed, `uploadStatus=processed` + `processingStatus=succeeded`, YouTube duration within 5 s of `--uploaded`. Anything else → exit 1, nothing deleted.
 - Credentials: `~/.zoom_credentials/credentials.json` (Server-to-Server app, has `cloud_recording:delete:meeting_recording:admin`). `oauth_token.json` belongs to a different app with read-only recording scopes — it always fails with `Invalid access token, does not contain scopes:[cloud_recording:delete:meeting_recording]`.
 - Several recordings around that date → the script prints them and exits 2; re-run with `--uuid`.
+- Local cut already trashed by `verify_upload.py`? Pass `--expected-duration <s>` (the seconds the verify step logged, e.g. "matches 6741s") instead of `--uploaded`. Add `--trash` to move it to Zoom's trash (recoverable 30 days) instead of deleting permanently.
 - Exits: 0 deleted/would delete · 1 upload not verified · 2 recording not found/ambiguous · 3 Zoom API error.
 
 Never delete before the gate passes (e.g. while the upload is still `uploaded`, when processing can still fail). Skip this step only when the meeting was not recorded in Zoom at all.

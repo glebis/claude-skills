@@ -79,9 +79,9 @@ def find_recording(token, day):
     return pick_recordings(r.json().get("meetings", []), day)
 
 
-def yt_verified(video_id, uploaded):
+def yt_verified(video_id, uploaded, expected=None):
     """Full YouTube verification, reusing verify_upload's rules. Returns (ok, reason)."""
-    dur = verify_upload.local_duration(uploaded) if uploaded else None
+    dur = verify_upload.local_duration(uploaded) if uploaded else expected
     uploader = os.path.expanduser(os.environ.get("YOUTUBE_UPLOADER_DIR", "~/ai_projects/youtube-uploader"))
     cwd = os.getcwd()
     os.chdir(uploader)
@@ -103,13 +103,18 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--video-id", required=True, help="YouTube video id of the published upload")
-    ap.add_argument("--uploaded", required=True, help="local file that was uploaded (duration check)")
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--uploaded", help="local file that was uploaded (duration check)")
+    src.add_argument("--expected-duration", type=float, metavar="SECONDS",
+                     help="duration of the uploaded cut, as logged by the verify step, when the file is already in the Trash")
     ap.add_argument("--date", help="meeting date YYYY-MM-DD (used to find the recording)")
     ap.add_argument("--uuid", help="exact Zoom recording UUID (overrides --date)")
     ap.add_argument("--dry-run", action="store_true", help="verify only, delete nothing")
+    ap.add_argument("--trash", action="store_true",
+                    help="move to Zoom's trash (recoverable for 30 days) instead of deleting permanently")
     a = ap.parse_args()
 
-    ok, why = yt_verified(a.video_id, a.uploaded)
+    ok, why = yt_verified(a.video_id, a.uploaded, a.expected_duration)
     print(f"YouTube {a.video_id}: {why}")
     if not ok:
         hint = " (still processing — re-run later)" if why.startswith("wait") else ""
@@ -141,7 +146,7 @@ def main():
           f" · uuid={m.get('uuid')}")
 
     if a.dry_run:
-        print("✓ dry-run: would delete the cloud recording")
+        print("✓ dry-run: would " + ("trash" if a.trash else "delete") + " the cloud recording")
         return 0
 
     uuid = m["uuid"]
@@ -149,9 +154,9 @@ def main():
         uuid = quote(uuid, safe="")   # single-encode: Zoom accepts %2F and %3D%3D (verified 2026-11-30)
     r = requests.delete(f"{BASE_URL}/meetings/{uuid}/recordings",
                         headers={"Authorization": f"Bearer {token}"},
-                        params={"action": "delete"}, timeout=120)
+                        params={"action": "trash" if a.trash else "delete"}, timeout=120)
     if r.status_code == 204:
-        print("✓ Zoom cloud recording deleted")
+        print("✓ Zoom cloud recording " + ("moved to Zoom trash (30 days)" if a.trash else "deleted"))
         return 0
     print(f"✗ Zoom delete failed {r.status_code}: {r.text[:300]}")
     return 3
