@@ -601,23 +601,32 @@ def case_layout_unregistered_lab_never_question_marks(t):
 
 def case_layout_announce_refuses_resend(t):
     """Step 10 duplicate prevention: an existing receipt (any status) stops the sender before
-    it decrypts secrets or touches the network."""
+    it decrypts secrets or touches the network. The feed is stubbed and every other request is
+    blocked, so the case can't change with the live site or reach Telegram."""
     import os
-    data = t / "pibot-data"; (data / "publication-receipts").mkdir(parents=True)
-    (data / "publication-receipts" / "goal-driven-ai-01--02---1000000000001.json").write_text('{"status":"pending"}')
-    # a second track keys receipts by its own feed, so Saturday 02's receipt must not block advanced 02
-    adv = subprocess.run(["npx", "tsx", str(S / "announce_publication.ts"), "--meeting", "02", "--feed", "goal-driven-ai-01-advanced",
-                          "--page", "/goal-driven-ai-01/advanced/02", "--chat", "-1000000000001", "--recording", "https://www.youtube.com/watch?v=GlVzeSrj4FY", "--lead", "x"],
-                         cwd=Path.home() / "ai_projects" / "pibot", capture_output=True, text=True,
-                         env={**os.environ, "PIBOT_DATA_DIR": str(data)}) if (Path.home() / "ai_projects" / "pibot" / "node_modules").exists() else None
-    if adv is not None:
-        assert "receipt exists" not in adv.stdout and adv.returncode == 5 and "publication gate" in adv.stdout, adv.stdout[-300:]
     pibot = Path.home() / "ai_projects" / "pibot"
     if not (pibot / "node_modules").exists():
         return "skipped (no pibot checkout)"
-    r = subprocess.run(["npx", "tsx", str(S / "announce_publication.ts"), "--meeting", "02", "--chat", "-1000000000001",
-                        "--recording", "https://www.youtube.com/watch?v=GlVzeSrj4FY", "--lead", "x"],
-                       cwd=pibot, capture_output=True, text=True, env={**os.environ, "PIBOT_DATA_DIR": str(data)})
+    data = t / "pibot-data"; receipts = data / "publication-receipts"; receipts.mkdir(parents=True)
+    (receipts / "goal-driven-ai-01--02---1000000000001.json").write_text('{"status":"pending"}')
+    stub = (SKILL / "evals" / "fixtures" / "offline-feed.mjs").as_uri()
+    env = {**os.environ, "PIBOT_DATA_DIR": str(data), "NODE_OPTIONS": f"--import={stub}"}
+    env.pop("ANNOUNCE_SKIP_FEED_CHECK", None)
+
+    def announce(*extra, status="draft"):
+        return subprocess.run(["npx", "tsx", str(S / "announce_publication.ts"), "--meeting", "02", "--chat", "-1000000000001",
+                               "--recording", "https://www.youtube.com/watch?v=GlVzeSrj4FY", "--lead", "x", *extra],
+                              cwd=pibot, capture_output=True, text=True, env={**env, "EVAL_FEED_STATUS": status})
+
+    advanced = ("--feed", "goal-driven-ai-01-advanced", "--page", "/goal-driven-ai-01/advanced/02")
+    # a second track keys receipts by its own feed, so Saturday 02's receipt must not block advanced 02
+    adv = announce(*advanced)
+    assert adv.returncode == 5 and "as draft" in adv.stdout and "publication gate" in adv.stdout, adv.stdout + adv.stderr[-300:]
+    # published: the gate opens, then the sender stops because the test data has no bot settings
+    pub = announce(*advanced, status="published")
+    assert pub.returncode not in (0, 2, 5) and "SENT" not in pub.stdout, pub.stdout + pub.stderr[-300:]
+    assert len(list(receipts.iterdir())) == 1, "the sender wrote a receipt"
+    r = announce(status="published")
     assert r.returncode == 2 and "receipt exists" in r.stdout and "never resend" in r.stdout, r.stdout + r.stderr[-300:]
 
 
