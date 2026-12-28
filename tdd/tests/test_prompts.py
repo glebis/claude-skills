@@ -25,9 +25,10 @@ def load_prompt_templates():
     content = PROMPTS_FILE.read_text()
 
     templates = {}
-    # Match ``` blocks that follow "## <Agent Name> Agent" headers
-    pattern = r"## (Test Writer|Implementer|Refactorer) Agent.*?```\n(.*?)```"
-    for match in re.finditer(pattern, content, re.DOTALL):
+    # Match ```` blocks that follow "## <Agent Name> Agent" headers. The outer fence has
+    # four backticks because a template may contain ``` code examples.
+    pattern = r"## (Test Writer|Implementer|Refactorer) Agent.*?^````\n(.*?)^````$"
+    for match in re.finditer(pattern, content, re.DOTALL | re.MULTILINE):
         name = match.group(1).lower().replace(" ", "_")
         templates[name] = match.group(2).strip()
 
@@ -186,20 +187,16 @@ def update_snapshots(request):
     return request.config.getoption("--snapshot-update", default=False)
 
 
-def pytest_addoption(parser):
-    parser.addoption(
-        "--snapshot-update",
-        action="store_true",
-        default=False,
-        help="Update prompt snapshots",
-    )
-
-
 class TestPromptTemplatesParsing:
     def test_loads_three_templates(self, templates):
         assert "test_writer" in templates
         assert "implementer" in templates
         assert "refactorer" in templates
+
+    def test_templates_keep_rules_and_output_sections(self, templates):
+        for name, template in templates.items():
+            assert "## Rules" in template, f"{name} is cut off before its rules"
+            assert "## Output" in template, f"{name} is cut off before its output format"
 
     def test_templates_not_empty(self, templates):
         for name, tmpl in templates.items():

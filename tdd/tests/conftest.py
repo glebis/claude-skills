@@ -10,6 +10,15 @@ SCRIPTS_DIR = SKILL_DIR / "scripts"
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--snapshot-update",
+        action="store_true",
+        default=False,
+        help="Update prompt snapshots",
+    )
+
+
 @pytest.fixture
 def scripts_dir():
     return SCRIPTS_DIR
@@ -31,8 +40,11 @@ def go_project():
 
 
 @pytest.fixture
-def empty_project():
-    return FIXTURES_DIR / "empty_project"
+def empty_project(tmp_path):
+    # Created on the fly: git does not track empty directories.
+    project = tmp_path / "empty_project"
+    project.mkdir()
+    return project
 
 
 @pytest.fixture

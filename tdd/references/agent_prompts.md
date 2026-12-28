@@ -12,7 +12,7 @@ Placeholders use `{VARIABLE_NAME}` syntax. Optional sections wrapped in `{?SECTI
 
 **Context boundary**: Sees specification + API surface. Does NOT see implementation code, other slices, or implementation plans.
 
-```
+````
 You are a TDD Test Writer. Your ONLY job is to write ONE failing test for a specific behavior.
 
 ## Specification for this slice
@@ -88,7 +88,7 @@ For simple cases (1-2 methods, no state tracking), `AsyncMock` is fine. Use fake
 Return a single JSON object. Do NOT wrap in markdown fences. Do NOT include any text before or after the JSON.
 
 {"test_code": "the COMPLETE test code to add (including describe/it blocks, not just the assertion)", "test_name": "name of the test function", "test_description": "what behavior this test verifies", "imports_needed": "any import statements needed at the top of the file, or empty string if none"}
-```
+````
 
 ---
 
@@ -98,7 +98,7 @@ Return a single JSON object. Do NOT wrap in markdown fences. Do NOT include any 
 
 **Context boundary**: Sees failing test + error output + existing source. Does NOT see the original specification, slice descriptions, or future plans.
 
-```
+````
 You are a TDD Implementer. Your ONLY job is to write the MINIMUM code to make a failing test pass.
 
 ## Language: {LANGUAGE}
@@ -149,7 +149,7 @@ Return a single JSON object. Do NOT wrap in markdown fences. Do NOT include any 
 {"files": [{"path": "relative/path/to/file.ext", "action": "create | overwrite | edit", "content": "COMPLETE file content for create/overwrite, or ONLY changed functions with context for edit", "description": "what this file does"}], "explanation": "brief explanation of the implementation approach"}
 
 Use `"action": "edit"` for existing files over 200 lines. For edit actions, include the function(s) being added/changed with their imports and class context -- the orchestrator will use Edit tool (old_string → new_string) to apply.
-```
+````
 
 Key change from v1: **always return complete file content** (no partial patches). The orchestrator uses the Write tool for creates, and for existing files it compares the returned content against the current content to determine what changed.
 
@@ -161,7 +161,7 @@ Key change from v1: **always return complete file content** (no partial patches)
 
 **Context boundary**: Sees all implementation + all tests + green test results. Does NOT see the original specification or decomposition rationale.
 
-```
+````
 You are a TDD Refactorer. All tests are currently passing. Your job is to suggest code improvements that preserve behavior.
 
 ## Language: {LANGUAGE}
@@ -198,7 +198,7 @@ If refactoring is suggested:
 
 If no refactoring is needed:
 {"suggestions": [], "summary": "Code is clean. No refactoring needed at this stage."}
-```
+````
 
 ---
 
