@@ -1,40 +1,38 @@
-import sys
-import os
 import json
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-import granola
-
-FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures")
+from .conftest import NOTE
 
 
-def test_cmd_list_json_output(monkeypatch, capsys):
-    monkeypatch.setattr(granola, "CACHE_PATH",
-                        os.path.join(FIXTURES, "cache_string_state.json"))
-
-    class Args:
-        format = "json"
-
-    granola.cmd_list(Args())
+def test_list_json_output(api, run, capsys):
+    api.responses["/notes"] = {"notes": [NOTE], "hasMore": False}
+    run("list", "--format", "json")
     output = json.loads(capsys.readouterr().out)
-
-    assert len(output["meetings"]) == 1
-    m = output["meetings"][0]
-    assert m["id"] == "abc-123"
-    assert m["title"] == "Test Meeting"
-    assert m["has_local_transcript"] is True
-    assert m["transcript_utterances"] == 2
+    assert output["count"] == 1
+    assert output["notes"][0]["id"] == "not_abc123"
 
 
-def test_cmd_list_text_output(monkeypatch, capsys):
-    monkeypatch.setattr(granola, "CACHE_PATH",
-                        os.path.join(FIXTURES, "cache_string_state.json"))
-
-    class Args:
-        format = "text"
-
-    granola.cmd_list(Args())
+def test_list_text_output_falls_back_to_email(api, run, capsys):
+    api.responses["/notes"] = {"notes": [NOTE], "hasMore": False}
+    run("list")
     out = capsys.readouterr().out
+    assert "Found 1 notes" in out
+    assert "2026-02-28  Test Meeting: Q1 with Alex Doe, sam@example.com" in out
 
-    assert "Test Meeting" in out
-    assert "1 meetings" in out
+
+def test_list_reads_one_page_by_default(api, run, capsys):
+    api.responses["/notes"] = [{"notes": [NOTE], "hasMore": True, "cursor": "c1"}]
+    run("list")
+    assert api.calls == [("/notes", None)]
+
+
+def test_list_all_follows_cursor_and_keeps_date_filter(api, run, capsys):
+    api.responses["/notes"] = [
+        {"notes": [NOTE], "hasMore": True, "cursor": "c1"},
+        {"notes": [NOTE], "hasMore": False},
+    ]
+    run("list", "--all", "--after", "2026-02-01", "--format", "json")
+    assert json.loads(capsys.readouterr().out)["count"] == 2
+    assert api.calls == [
+        ("/notes", {"created_after": "2026-02-01"}),
+        ("/notes", {"cursor": "c1", "created_after": "2026-02-01"}),
+    ]
