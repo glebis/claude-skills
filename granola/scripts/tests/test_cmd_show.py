@@ -1,47 +1,25 @@
-import sys
-import os
 import json
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-import pytest
-import granola
-
-FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures")
+from .conftest import NOTE
 
 
-def test_cmd_show_finds_by_id_prefix(monkeypatch, capsys):
-    monkeypatch.setattr(granola, "CACHE_PATH",
-                        os.path.join(FIXTURES, "cache_string_state.json"))
-
-    class Args:
-        meeting_id = "abc"
-
-    granola.cmd_show(Args())
-    output = json.loads(capsys.readouterr().out)
-
-    assert output["id"] == "abc-123"
-    assert output["title"] == "Test Meeting"
-    assert output["summary"] == "Test summary"
+def test_show_text_output(api, run, capsys):
+    api.responses["/notes/not_abc123"] = NOTE
+    run("show", "not_abc123", "--transcript")
+    out = capsys.readouterr().out
+    assert "# Test Meeting: Q1" in out
+    assert "Time: 10:00–11:27" in out
+    assert "Test summary" in out
+    assert "[10:00] [microphone] Hello everyone" in out
+    assert "[10:00] [Speaker B] Me too" in out
 
 
-def test_cmd_show_finds_by_title_substring(monkeypatch, capsys):
-    monkeypatch.setattr(granola, "CACHE_PATH",
-                        os.path.join(FIXTURES, "cache_string_state.json"))
-
-    class Args:
-        meeting_id = "test meeting"
-
-    granola.cmd_show(Args())
-    output = json.loads(capsys.readouterr().out)
-    assert output["id"] == "abc-123"
-
-
-def test_cmd_show_exits_on_not_found(monkeypatch):
-    monkeypatch.setattr(granola, "CACHE_PATH",
-                        os.path.join(FIXTURES, "cache_string_state.json"))
-
-    class Args:
-        meeting_id = "nonexistent"
-
-    with pytest.raises(SystemExit):
-        granola.cmd_show(Args())
+def test_show_requests_transcript_only_when_asked(api, run, capsys):
+    api.responses["/notes/not_abc123"] = NOTE
+    run("show", "not_abc123", "--format", "json")
+    assert json.loads(capsys.readouterr().out)["id"] == "not_abc123"
+    run("show", "not_abc123", "--transcript")
+    assert api.calls == [
+        ("/notes/not_abc123", None),
+        ("/notes/not_abc123", {"include": "transcript"}),
+    ]

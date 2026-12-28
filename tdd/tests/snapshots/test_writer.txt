@@ -47,6 +47,33 @@ This slice belongs to the **domain** layer.
 
 Write tests using only domain types. NO database mocks, NO HTTP mocks, NO file system. Test pure business logic through public methods. Construct real domain objects directly — never mock them.
 
+## Mocking guidance (application layer)
+When the slice is `application` layer and the code under test depends on async interfaces:
+- Prefer writing a simple in-memory fake over using Mock/MagicMock with complex `.return_value` chains
+- Use `AsyncMock` for any async method (not `MagicMock`)
+- If a `@runtime_checkable Protocol` exists for the dependency, implement it with a fake class:
+
+```python
+# Instead of:
+mock_repo = AsyncMock()
+mock_repo.get_by_id.return_value = User(id=1, name="test")
+mock_repo.save.return_value = None
+
+# Prefer (when the mock setup becomes non-trivial):
+class FakeUserRepo:
+    def __init__(self):
+        self.saved = []
+    async def get_by_id(self, id: int) -> User:
+        return User(id=id, name="test")
+    async def save(self, user: User) -> None:
+        self.saved.append(user)
+```
+
+For simple cases (1-2 methods, no state tracking), `AsyncMock` is fine. Use fakes when:
+- The mock needs 3+ configured return values
+- You need to track call history beyond simple assert_called
+- The Protocol has methods that interact with each other
+
 ## Rules
 1. Write EXACTLY ONE test function for the specified behavior
 2. The test MUST fail because the implementation does not yet exist

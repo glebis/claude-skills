@@ -1,45 +1,45 @@
-import sys
-import os
 import json
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-import granola
+import pytest
 
-FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures")
+from .conftest import NOTE
 
 
-def test_cmd_export_generates_fathom_compatible_markdown(monkeypatch, capsys, tmp_path):
-    monkeypatch.setattr(granola, "CACHE_PATH",
-                        os.path.join(FIXTURES, "cache_string_state.json"))
+def test_export_writes_fathom_compatible_markdown(api, run, capsys, tmp_path):
+    api.responses["/notes/not_abc123"] = NOTE
+    run("export", "not_abc123", "--vault", str(tmp_path))
 
-    output_file = tmp_path / "test-export.md"
-
-    class Args:
-        meeting_id = "abc"
-        vault = str(tmp_path)
-        output = str(output_file)
-        local_only = True
-
-    granola.cmd_export(Args())
-
-    # Check JSON output
     result = json.loads(capsys.readouterr().out)
-    assert result["title"] == "Test Meeting"
-    assert result["utterances"] == 2
-    assert "Gleb Kalinin" in result["participants"]
+    path = tmp_path / "Sessions" / "20260228-test-meeting-q1.md"
+    assert result["exported"] == str(path)
+    assert result["participants"] == ["Alex Doe", "sam@example.com"]
+    assert result["duration"] == "01:27"
 
-    # Check generated markdown
-    content = output_file.read_text()
-
-    # Frontmatter
-    assert "granola_id: abc-123" in content
-    assert 'title: "Test Meeting"' in content
-    assert "source: granola" in content
+    content = path.read_text(encoding="utf-8")
+    assert content.startswith("---\ngranola_id: not_abc123\n")
+    assert 'title: "Test Meeting: Q1"' in content
     assert "date: 2026-02-28" in content
+    assert "duration: 01:27" in content
+    assert "source: granola" in content
+    assert "## Summary\n\nTest summary" in content
 
-    # Transcript with speaker attribution
-    assert "**Gleb Kalinin**: Hello everyone" in content
-    assert "**Other**: Hi there" in content
 
-    # Summary
-    assert "Test summary" in content
+def test_export_attributes_speakers_and_skips_blank_lines(api, run, capsys, tmp_path):
+    api.responses["/notes/not_abc123"] = NOTE
+    out = tmp_path / "custom.md"
+    run("export", "not_abc123", "--output", str(out))
+    transcript = out.read_text(encoding="utf-8").split("## Transcript\n\n")[1]
+    assert transcript.strip().split("\n\n") == [
+        "**Alex Doe**: Hello everyone",
+        "**Other**: Hi there",
+        "**Speaker B**: Me too",
+    ]
+
+
+@pytest.mark.parametrize("event", [{}, None, {"start_time": "2026-02-28T10:00:00Z"}, {"start_time": "x", "end_time": "y"}])
+def test_export_omits_unknown_duration(api, run, capsys, tmp_path, event):
+    api.responses["/notes/not_abc123"] = {**NOTE, "calendar_event": event}
+    out = tmp_path / "custom.md"
+    run("export", "not_abc123", "--output", str(out))
+    assert json.loads(capsys.readouterr().out)["duration"] is None
+    assert "duration:" not in out.read_text(encoding="utf-8")
