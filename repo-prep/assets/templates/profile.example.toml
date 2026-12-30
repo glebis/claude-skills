@@ -9,22 +9,32 @@
 name  = "Gleb Kalinin"
 email = "glebis@gmail.com"
 github = "glebis"                       # github username (no @)
-url   = "https://glebkalinin.com"       # personal site / canonical link
+url   = "https://glebkalinin.com/"       # personal site / canonical link
+consulting_url = "https://glebkalinin.com/#consulting"
+coffee_url = "https://ko-fi.com/kalinin"
+consultation_url = "https://cal.com/kalinin/coaching-session"
 # Optional extras used in profile sections / funding:
 # mastodon = "@gleb@mastodon.social"
 # x = "glebkalinin"
 # sponsor = "https://github.com/sponsors/glebis"
 
 # "Ads" — promotional links surfaced in a README footer ("More from <author>").
-# Set promo.enabled = false per-repo to suppress. Keep the list short (3–6).
+# Set promo.enabled = false per-repo to suppress. Select 2–4 relevant projects per README; never link the repo to itself.
 [promo]
 enabled = true
 heading = "More from Gleb"
 tagline = "I build focus tools, AI workflows, and write about creativity & tech."
 # Each project: name, url, and a one-line blurb.
 projects = [
-  { name = "pos",          url = "https://github.com/glebis/pos",            blurb = "Focus-aligned terminal cockpit over cmux + tmux" },
-  { name = "claude-skills", url = "https://github.com/glebis/claude-skills", blurb = "A library of Claude Code skills" },
+  { name = "CONFIDE PII Wide", url = "https://github.com/glebis/confide-pii", blurb = "Offline transcript masking for human review" },
+  { name = "CONFIDE", url = "https://github.com/glebis/confide", blurb = "Local-first de-identification app and evaluation toolkit" },
+  { name = "Prose Quorum", url = "https://github.com/glebis/prose-quorum", blurb = "Multi-model writing review" },
+  { name = "Agentic Research Toolkit", url = "https://github.com/glebis/agentic-research-toolkit", blurb = "Evidence-led agent research and reporting" },
+  { name = "Humane Agentic Design", url = "https://github.com/glebis/humane-agentic-design", blurb = "Design method and skills for people and agents" },
+  { name = "ChatGPT Astra Skills", url = "https://github.com/glebis/chatgpt-astra-skills", blurb = "Agent skills for art direction and reproducible visualisation" },
+  { name = "Astra Visualisation Workshop", url = "https://github.com/glebis/astra-visualisation-workshop", blurb = "Six runnable visualisation exercises" },
+  { name = "Cull", url = "https://github.com/glebis/cull", blurb = "Local-first photo review and curation" },
+  { name = "cenno", url = "https://github.com/glebis/cenno", blurb = "Focused answer panels for agent workflows" },
 ]
 
 # Default choices applied unless overridden interactively per repo.

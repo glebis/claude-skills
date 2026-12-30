@@ -61,20 +61,17 @@ Resolve these once, reuse everywhere:
       `.github/workflows/ci.yml`; set `{{default_branch}}`/`{{test_cmd}}`.
 - [ ] **FUNDING.yml** — only if profile has a `sponsor`.
 
-## 4. Promo block ("ads")
+## 4. Author and related projects
 
-From profile `[promo]` (skip if `enabled = false`). Append a README footer:
+Use [the publishing standard](publishing-standard.md) and current central
+profile. Add the compact author / work / coffee byline near the introduction,
+and 2–4 related public projects where useful. Keep product-family links prominent,
+avoid self-links, and preserve bespoke support sections.
 
-```md
-## More from {{author}}
-
-> {{tagline}}
-
-- **[name](url)** — blurb
-- ...
-```
-
-Keep it to 3–6 links. Per-repo, the user may opt out.
+- [ ] Reader and agent installation instructions use exact verified commands.
+- [ ] Default-branch README is updated and verified on GitHub (not only locally).
+- [ ] Release artifacts and immutable tags are not altered by docs refreshes.
+- [ ] After a public release, refresh the authorized profile's 10–12 recently active, distinct projects.
 
 ## 5. EU / Germany compliance (conditional)
 

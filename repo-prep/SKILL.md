@@ -59,6 +59,20 @@ Identity, promo links ("ads"), and defaults live in
 2. Read it at the start of every run to resolve `{{author}}`, `{{email}}`,
    `{{github}}`, the promo block, and default choices.
 
+## Personal publishing and README refresh
+
+For all original public repositories, use [the personal repository publishing
+standard](references/publishing-standard.md). It defines the current author
+byline, work invitation, Ko-fi support link, related projects, agent installation,
+live GitHub README verification, and the profile's recently active project list.
+
+For existing public repos and docs-only updates, apply that focused workflow
+without regenerating unrelated legal/community files, changing version tags, or
+rebuilding artifacts. Refresh promo choices against actual public projects rather
+than blindly using the original profile list. An explicit request to update
+public READMEs authorizes that scoped documentation update; do not extend it to
+visibility changes or new releases. Use the same rule for profile updates.
+
 ## Workflow
 
 1. **Detect** — inspect the repo: manifest/ecosystem (`pyproject.toml`,

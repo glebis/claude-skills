@@ -94,6 +94,17 @@ git status               # MUST show "Your branch is up to date"
 
 If push is rejected: there's a remote-side change. Pull rebase again, resolve, retry. Never `--force` without explicit user consent.
 
+## Public README and profile
+
+Before a public release, apply the `repo-prep` personal publishing standard:
+update the live README for real release features and exact install instructions
+(including for agents), add the author/work/coffee links and relevant sibling
+projects, and verify the remote README after push. After the public release is
+verified, refresh the authorized profile README's 10–12 unique recently active projects via
+`repo-prep/scripts/recent_projects.py --owner OWNER --apply`. Preview first; keep
+private repositories, drafts and unrelated files out of the list. Never rewrite
+released tags or checksums to make a README-only update.
+
 ## Release Mode
 
 For cutting versions. Adds three extra steps before push.
